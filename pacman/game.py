@@ -49,6 +49,7 @@ class Game:
         self.score = 0
         self.high_score = max(high_score, 0)
         self.extra_life_given = False
+        self.deaths = 0
         self.paused = False
         self.state = ATTRACT
         self.state_timer = 0
@@ -402,6 +403,7 @@ class Game:
         self.state = DYING
         self.state_timer = DYING_TICKS
         self.lives -= 1
+        self.deaths += 1
         self.pacman.alive = False
         self.fright_timer = 0
         for g in self.ghosts.values():
