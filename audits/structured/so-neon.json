@@ -1,0 +1,218 @@
+{
+ "branch": "neon",
+ "commit_sha": "0025f9d85505a9a5512e11bcb89d410c5b8205a2",
+ "rubric": [
+  {
+   "row": 1,
+   "name": "Maze",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 2,
+   "name": "Pac-Man speeds & dot pauses",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 3,
+   "name": "Cornering & buffered input",
+   "status": "partial",
+   "notes": "F-05"
+  },
+  {
+   "row": 4,
+   "name": "Ghost speeds",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 5,
+   "name": "Targeting",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 6,
+   "name": "Intersection decisions",
+   "status": "partial",
+   "notes": "F-03"
+  },
+  {
+   "row": 7,
+   "name": "Mode schedule & reversals",
+   "status": "partial",
+   "notes": "F-06; schedules L1/L2/L5 and fright pause measured OK"
+  },
+  {
+   "row": 8,
+   "name": "Frightened",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 9,
+   "name": "Eaten ghosts",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 10,
+   "name": "Ghost house",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 11,
+   "name": "Cruise Elroy",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 12,
+   "name": "Collisions",
+   "status": "partial",
+   "notes": "F-07"
+  },
+  {
+   "row": 13,
+   "name": "Scoring/fruit/extra life",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 14,
+   "name": "Flow & presentation",
+   "status": "pass",
+   "notes": "intermissions omitted (optional)"
+  },
+  {
+   "row": 15,
+   "name": "Controls",
+   "status": "pass",
+   "notes": "no findings"
+  },
+  {
+   "row": 16,
+   "name": "Engine",
+   "status": "fail",
+   "notes": "F-02"
+  },
+  {
+   "row": 17,
+   "name": "Bot rules",
+   "status": "fail",
+   "notes": "F-01, F-08"
+  },
+  {
+   "row": 18,
+   "name": "Bot quality",
+   "status": "partial",
+   "notes": "F-04; bench verified identical"
+  },
+  {
+   "row": 19,
+   "name": "Tests",
+   "status": "partial",
+   "notes": "F-09"
+  },
+  {
+   "row": 20,
+   "name": "Code quality",
+   "status": "partial",
+   "notes": "F-10"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F-01",
+   "row": 17,
+   "severity": "critical",
+   "title": "Bot reads hidden fright and fruit timers",
+   "evidence": "Failing tests test_F_bot_decision_independent_of_hidden_{fright,fruit}_timer; probe_bot_hidden_info.py counterfactual changes bot intent",
+   "location": "pacman/bot.py:145,157,200,238,251,263,267",
+   "suggested_fix": "Feed bot only visible cues (blue/flashing, fruit present); estimate remaining time from level table."
+  },
+  {
+   "id": "F-02",
+   "row": 16,
+   "severity": "major",
+   "title": "Logic rate tied to render rate; --fps changes game speed",
+   "evidence": "probe_fps_coupling.py: 29.7/60.8/120.8 logic ticks/s at --fps 30/60/120; failing test_F_main_loop_logic_rate_is_60hz_regardless_of_render_fps",
+   "location": "main.py:37,96,100",
+   "suggested_fix": "Fixed-timestep accumulator stepping engine at 1/60 s; render independently."
+  },
+  {
+   "id": "F-03",
+   "row": 6,
+   "severity": "major",
+   "title": "Ghosts decide at intersection, not one tile ahead",
+   "evidence": "Failing test_F_ghost_decides_next_tile_direction_one_tile_ahead (turns DOWN, arcade UP); Dossier 'Looking Ahead'",
+   "location": "pacman/entities.py:430-451",
+   "suggested_fix": "Compute next_dir on tile entry for the next tile; apply at next tile centre."
+  },
+  {
+   "id": "F-04",
+   "row": 18,
+   "severity": "major",
+   "title": "Bot stalls/oscillates for 20-60 s near level end",
+   "evidence": "probe_bot_stall.py: seed 17 L1 58.7 s no-dot, 187 reversals; seed 2 L1 52.9 s with 3 dots; mean levels cleared 1.0",
+   "location": "pacman/bot.py:207-298",
+   "suggested_fix": "Add time-since-last-dot progress pressure and target hysteresis; regression-check max no-dot time."
+  },
+  {
+   "id": "F-05",
+   "row": 3,
+   "severity": "minor",
+   "title": "Cornering pre/post-turn pixel windows mirrored",
+   "evidence": "probe_cornering.py: from left 4/3 (Dossier 3/4), right 3/4 (4/3), top 4/3, bottom 3/4; 4 failing parametrised tests",
+   "location": "pacman/maze.py:66-68; pacman/entities.py:140-147",
+   "suggested_fix": "Use arcade centre pixel offset or restrict turn window to match 3/4 and 4/3."
+  },
+  {
+   "id": "F-06",
+   "row": 7,
+   "severity": "minor",
+   "title": "Forced reversal applied at tile centre, not on tile entry",
+   "evidence": "probe_measure2.py: Pinky entered new tile after 1 px but reversed after 4 px; failing test_F_ghost_reversal_obeyed_on_entering_next_tile",
+   "location": "pacman/entities.py:430-436",
+   "suggested_fix": "Apply pending reversal when ghost tile changes."
+  },
+  {
+   "id": "F-07",
+   "row": 12,
+   "severity": "minor",
+   "title": "Arcade pass-through collision quirk absent",
+   "evidence": "Collision checked twice per tick (after Pac-Man and after ghosts) so tile swaps always collide; README:96 admits; Dossier 'What Tile Am I In?'",
+   "location": "pacman/engine.py:422,435,635",
+   "suggested_fix": "Single tile-collision check per frame after all actors move."
+  },
+  {
+   "id": "F-08",
+   "row": 17,
+   "severity": "major",
+   "title": "Observation API exposes non-visible state (scatter/chase mode, house state, exact timers)",
+   "evidence": "GameObservation fields mode/house_state/fright_ticks_left/fruit_ticks_left; renderer draws scatter=chase (renderer.py:305-327); bot classifies on them (bot.py:143,154-167); probe_bot_hidden_info.py",
+   "location": "pacman/engine.py:60-103,297-335",
+   "suggested_fix": "Build observation from rendered facts only."
+  },
+  {
+   "id": "F-09",
+   "row": 19,
+   "severity": "minor",
+   "title": "Tests check constants, miss behaviours; rows uncovered",
+   "evidence": "Inactivity test asserts constants only (tests/test_timing_and_rules.py:119-120); cornering test doesn't check windows; no bench or hidden-info test; 9 audit tests fail while 26 repo tests pass",
+   "location": "tests/test_timing_and_rules.py:119-120; tests/test_movement_and_cornering.py:37-66; tests/test_bot_and_bench.py",
+   "suggested_fix": "Add per-tick behavioural tests (see probes/, failing_tests/) and a bench smoke test."
+  },
+  {
+   "id": "F-10",
+   "row": 20,
+   "severity": "minor",
+   "title": "Dead/duplicated state and magic numbers",
+   "evidence": "vulture: Ghost.last_target, play_ticks, Maze._grid write-only; Ghost.frightened duplicates mode; ruff PLR2004: 37 magic comparisons",
+   "location": "pacman/entities.py:220,223; pacman/engine.py:129; pacman/maze.py:80; pacman/bot.py:145-267",
+   "suggested_fix": "Remove duplicated/unused state; name bot thresholds as constants."
+  }
+ ]
+}

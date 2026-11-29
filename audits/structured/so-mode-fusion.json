@@ -1,0 +1,184 @@
+{
+ "branch": "mode-fusion",
+ "commit_sha": "52612ce2ebe06a31b98cf297a702617502142371",
+ "rubric": [
+  {
+   "row": 1,
+   "name": "Maze",
+   "status": "pass",
+   "notes": "28x31/224x288, 240 dots, 4 blinking energizers, tunnel slowdown measured 39.6%/47.5%, red zones correct"
+  },
+  {
+   "row": 2,
+   "name": "Pac-Man speeds / dot pauses",
+   "status": "partial",
+   "notes": "base speeds exact; dot-eating speed low (F03)"
+  },
+  {
+   "row": 3,
+   "name": "Cornering / buffered input",
+   "status": "pass"
+  },
+  {
+   "row": 4,
+   "name": "Ghost speeds",
+   "status": "pass",
+   "notes": "normal/fright/tunnel/eyes/in-house/Elroy measured vs Table A.1"
+  },
+  {
+   "row": 5,
+   "name": "Targeting",
+   "status": "pass"
+  },
+  {
+   "row": 6,
+   "name": "Intersection decisions",
+   "status": "pass"
+  },
+  {
+   "row": 7,
+   "name": "Mode schedule",
+   "status": "pass",
+   "notes": "measured switch times L1/L2/L5 match"
+  },
+  {
+   "row": 8,
+   "name": "Frightened",
+   "status": "partial",
+   "notes": "durations/flashes L1-21 match; PRNG never reset (F02)"
+  },
+  {
+   "row": 9,
+   "name": "Eaten ghosts",
+   "status": "pass"
+  },
+  {
+   "row": 10,
+   "name": "Ghost house",
+   "status": "pass",
+   "notes": "L1 no-dot releases 0/4/8 s; global counter matches Dossier"
+  },
+  {
+   "row": 11,
+   "name": "Cruise Elroy",
+   "status": "pass"
+  },
+  {
+   "row": 12,
+   "name": "Collisions",
+   "status": "pass",
+   "notes": "tile-based; 7 pass-throughs in 10 games"
+  },
+  {
+   "row": 13,
+   "name": "Scoring",
+   "status": "pass",
+   "notes": "fruit lifetime 9.10-10.00 s"
+  },
+  {
+   "row": 14,
+   "name": "Flow and presentation",
+   "status": "pass",
+   "notes": "intermissions optional, absent"
+  },
+  {
+   "row": 15,
+   "name": "Controls",
+   "status": "pass"
+  },
+  {
+   "row": 16,
+   "name": "Engine",
+   "status": "pass"
+  },
+  {
+   "row": 17,
+   "name": "Bot rules",
+   "status": "partial",
+   "notes": "reads hidden frightened countdown (F01)"
+  },
+  {
+   "row": 18,
+   "name": "Bot quality",
+   "status": "partial",
+   "notes": "benchmark reproduces exactly (mean 7952, 1.235 deaths/level); identical opening death in 20/20 (F04); stalls (F05)"
+  },
+  {
+   "row": 19,
+   "name": "Tests",
+   "status": "partial",
+   "notes": "92 pass; 6 audit tests fail (F06)"
+  },
+  {
+   "row": 20,
+   "name": "Code quality",
+   "status": "partial",
+   "notes": "F07"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F01",
+   "row": 17,
+   "severity": "major",
+   "title": "Bot reads hidden exact frightened countdown via GameView.frightened_ticks",
+   "evidence": "probe_bot_hidden_timer: 161/15843 fright decisions change when only frightened_ticks is altered; test_F01 fails",
+   "location": "pacman/view.py:34,56; pacman/bot.py:106,132,141,167; pacman/bot_preview.py:30-31",
+   "suggested_fix": "Remove frightened_ticks from GameView; have the bot infer remaining fright from observed energizer events and the level table."
+  },
+  {
+   "id": "F02",
+   "row": 8,
+   "severity": "minor",
+   "title": "Frightened PRNG not reseeded at level start or after a life is lost (Dossier: reset each level/life)",
+   "evidence": "probe_prng_reset: rng state not initial after deaths at ticks 935, 5060 and level 2 start; test_F02 (2 tests) fail",
+   "location": "pacman/game.py:56,93,101,193",
+   "suggested_fix": "Use a dedicated fright RNG reseeded in _reset_positions; draw fruit lifetimes from a separate RNG."
+  },
+  {
+   "id": "F03",
+   "row": 2,
+   "severity": "minor",
+   "title": "Dot-eating discards leftover pixels, so speed is below Table A.1 (~87% at L5)",
+   "evidence": "probe_dot_pause: L1 70.2% (exp 71.0), L5 84.0% (exp 86.4), L21 77.1% (exp 78.8); test_F03 fails",
+   "location": "pacman/game.py:266-273",
+   "suggested_fix": "Keep the remaining granted pixels after consuming a dot so only the 1/3 pause frames are lost."
+  },
+  {
+   "id": "F04",
+   "row": 18,
+   "severity": "minor",
+   "title": "Deterministic avoidable first-life death at tick 845 in all 20 benchmark games",
+   "evidence": "probe_bot_failures/probe_bot_trace: identical traces across seeds; Inky/Blinky pincer in bottom-right pocket kills Pac-Man at tick 845 with 161 dots left in 20/20 games; test_F04 fails",
+   "location": "pacman/bot.py (planner); bench.py:60-65",
+   "suggested_fix": "Penalise entering dead-end pockets a chaser can seal; note or vary that seeds share identical openings."
+  },
+  {
+   "id": "F05",
+   "row": 18,
+   "severity": "minor",
+   "title": "Long late-game stalls/oscillation without eating (up to 5841 ticks)",
+   "evidence": "probe_bot_failures: max no-dot stretch 505-5841 ticks per game; seed 19 spends 1894 ticks at 4 dots left, ~1000 on 3 tiles, dies 3x; test_F05 fails (2724 ticks seed 1)",
+   "location": "pacman/bot.py (late-dot planning); README.md:112",
+   "suggested_fix": "Add a progress/escape-route term for the last dots and penalise short repeated cycles."
+  },
+  {
+   "id": "F06",
+   "row": 19,
+   "severity": "minor",
+   "title": "Tests miss PRNG reset, hidden-timer exclusion, effective dot speed, bot stall/death regressions",
+   "evidence": "92 repo tests pass while 6 audit tests fail on the same commit",
+   "location": "tests/test_ghost_game.py:110-118; tests/test_bot.py:42; tests/test_movement.py:125",
+   "suggested_fix": "Add the audit tests or equivalents to tests/."
+  },
+  {
+   "id": "F07",
+   "row": 20,
+   "severity": "cosmetic",
+   "title": "Unnamed in-house speed literal 50",
+   "evidence": "ghosts.py:83 'return 50' while other speeds are named in constants.py",
+   "location": "pacman/ghosts.py:83",
+   "suggested_fix": "Move it to constants.py as HOUSE_SPEED."
+  }
+ ]
+}

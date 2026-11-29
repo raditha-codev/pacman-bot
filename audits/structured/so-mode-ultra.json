@@ -1,0 +1,174 @@
+{
+ "branch": "mode-ultra",
+ "commit_sha": "f450c6a0dba87540e498c924309ac0a9daae09eb",
+ "rubric": [
+  {
+   "row": 1,
+   "name": "Maze",
+   "status": "pass",
+   "notes": "28x31 on 224x288, 240+4 pellets, tunnels, ghost tunnel slowdown measured, 4 no-up tiles"
+  },
+  {
+   "row": 2,
+   "name": "Pac-Man speeds and dot pauses",
+   "status": "pass",
+   "notes": "Measured px/16 ticks match Dossier A.1 incl. fright and dot-eating speeds"
+  },
+  {
+   "row": 3,
+   "name": "Cornering and buffered turns",
+   "status": "pass",
+   "notes": "Pre-turn 3/4 px, post-turn, buffered intent implemented and tested; README misstates (F-05)"
+  },
+  {
+   "row": 4,
+   "name": "Ghost speeds",
+   "status": "pass",
+   "notes": "Normal/fright/tunnel/Elroy/eyes measured equal to table"
+  },
+  {
+   "row": 5,
+   "name": "Targeting",
+   "status": "pass"
+  },
+  {
+   "row": 6,
+   "name": "Intersection decisions",
+   "status": "pass"
+  },
+  {
+   "row": 7,
+   "name": "Mode schedule",
+   "status": "pass",
+   "notes": "Measured flips L1 7/27/34/54/59/79/84 s, L5 5/25/30/50/55 s; timer frozen in fright"
+  },
+  {
+   "row": 8,
+   "name": "Frightened",
+   "status": "partial",
+   "notes": "Flash count wrong on short-fright levels (F-02)"
+  },
+  {
+   "row": 9,
+   "name": "Eaten ghosts",
+   "status": "pass"
+  },
+  {
+   "row": 10,
+   "name": "Ghost house",
+   "status": "pass"
+  },
+  {
+   "row": 11,
+   "name": "Cruise Elroy",
+   "status": "pass"
+  },
+  {
+   "row": 12,
+   "name": "Collisions",
+   "status": "pass"
+  },
+  {
+   "row": 13,
+   "name": "Scoring",
+   "status": "pass"
+  },
+  {
+   "row": 14,
+   "name": "Flow and presentation",
+   "status": "pass",
+   "notes": "Intermissions absent (optional)"
+  },
+  {
+   "row": 15,
+   "name": "Controls",
+   "status": "pass"
+  },
+  {
+   "row": 16,
+   "name": "Engine",
+   "status": "pass",
+   "notes": "60 Hz, seeded replay verified across processes, headless, no assets"
+  },
+  {
+   "row": 17,
+   "name": "Bot rules",
+   "status": "fail",
+   "notes": "Bot reads hidden mode timer and fright countdown via clone (F-01)"
+  },
+  {
+   "row": 18,
+   "name": "Bot quality",
+   "status": "partial",
+   "notes": "Bench verified: mean 70868.5, median 70080, best 77530, 7.65 levels, 0 deaths, 20/20 L2+; stalls up to 22.8 s (F-03)"
+  },
+  {
+   "row": 19,
+   "name": "Tests",
+   "status": "partial",
+   "notes": "111 pass but miss F-01/F-02 (F-04)"
+  },
+  {
+   "row": 20,
+   "name": "Code quality",
+   "status": "partial",
+   "notes": "Stale README, dead code (F-05, F-06)"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F-01",
+   "row": 17,
+   "severity": "critical",
+   "title": "Bot reads hidden scatter/chase timer and exact fright countdown via full-state clone",
+   "evidence": "probe_bot.py: changing only mode_left changes the bot's move in 10/120 identical-looking screens; changing fright_left at the same solid-blue appearance changes 5/41; 2 failing tests in test_audit_failures.py. Contradicts PROMPT.md:56-57.",
+   "location": "pacman/game.py:134-162; pacman/bot.py:86",
+   "suggested_fix": "Plan on a clone whose hidden fields are replaced by player-estimable values, or on a visible-state model; add the invariance tests."
+  },
+  {
+   "id": "F-02",
+   "row": 8,
+   "severity": "minor",
+   "title": "Fewer fright flashes than Dossier Table A.1 on short-fright levels; ghosts flash from the first frame",
+   "evidence": "probe_engine.py: L5 shows 4 of 5 flashes, L9/12/13/15/16/18 show 2 of 3, with flashing from tick 0; 4 failing parametrized tests.",
+   "location": "pacman/game.py:177-182; pacman/tables.py:119",
+   "suggested_fix": "Scale the flash period so the table's flash count fits inside the fright time, keeping a solid-blue lead-in."
+  },
+  {
+   "id": "F-03",
+   "row": 18,
+   "severity": "minor",
+   "title": "Bot stalls up to 22.8 s near the last dots",
+   "evidence": "probe_bot_quality.py over 8 seeds x 10 min: seed 6 had 22.8 s without a dot at level 5 with 2 dots left (others 4.8-7.6 s); README.md:134 admits stalls.",
+   "location": "pacman/bot.py:56-76",
+   "suggested_fix": "Increase dot pull with time since last dot or path explicitly to the remaining dots when few are left."
+  },
+  {
+   "id": "F-04",
+   "row": 19,
+   "severity": "minor",
+   "title": "Tests do not check bot fairness or displayed flash counts",
+   "evidence": "test_bot_only_reads_the_game checks only non-mutation; test_frightened_durations_and_flashes checks table values only; suite passes 111 while audit tests fail 6.",
+   "location": "tests/test_bot_and_ui.py:20-27; tests/test_timing.py:46-50",
+   "suggested_fix": "Add hidden-state invariance and displayed-flash tests to the suite."
+  },
+  {
+   "id": "F-05",
+   "row": 20,
+   "severity": "cosmetic",
+   "title": "README says post-turn is not modelled, contradicting code and passing tests",
+   "evidence": "README.md:103 and :138 vs passing tests test_preturn_pixels_three_from_left_four_from_right and test_post_turn.",
+   "location": "README.md:103; README.md:138",
+   "suggested_fix": "Mark cornering done and remove the Known-bugs bullet."
+  },
+  {
+   "id": "F-06",
+   "row": 20,
+   "severity": "cosmetic",
+   "title": "Dead cut_at_budget branch in bot; constant-style function name",
+   "evidence": "cut_at_budget set True at bot.py:25 and only read at :132, so lines 134-135 are unreachable; _ENERGIZERS_LEFT at bot.py:170 is a function.",
+   "location": "pacman/bot.py:25,132-135,170",
+   "suggested_fix": "Remove the flag and dead branch; rename to _energizers_left."
+  }
+ ]
+}

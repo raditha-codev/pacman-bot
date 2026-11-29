@@ -1,0 +1,389 @@
+{
+ "branch": "swe-2-flash",
+ "commit_sha": "38629bc57d88ea88bf9c8cdfaf4c97c8afb0fe10",
+ "rubric": [
+  {
+   "row": 1,
+   "name": "Maze",
+   "status": "partial",
+   "notes": "F07, F02"
+  },
+  {
+   "row": 2,
+   "name": "Pac-Man speeds, dot pauses",
+   "status": "pass",
+   "notes": "Measured 0.80/1.00/0.90 of full speed on L1/L5/L21, and 7 dots gave 7 stall frames (`probe_speeds.out`). The tables match the Dossier."
+  },
+  {
+   "row": 3,
+   "name": "Cornering, queued input",
+   "status": "partial",
+   "notes": "F24, F25"
+  },
+  {
+   "row": 4,
+   "name": "Ghost speeds",
+   "status": "partial",
+   "notes": "F08"
+  },
+  {
+   "row": 5,
+   "name": "Targeting",
+   "status": "pass",
+   "notes": "Blinky, Pinky and Inky (including the up bug), Clyde and the corners match the Birch article and the Dossier (entities.py:209-238)."
+  },
+  {
+   "row": 6,
+   "name": "Intersection decisions",
+   "status": "fail",
+   "notes": "F01, F02"
+  },
+  {
+   "row": 7,
+   "name": "Mode schedule",
+   "status": "pass",
+   "notes": "L1, L2-4 and L5+ tables match (constants.py:229-249). The timer pauses during fright (game.py:242-256). The fright-reversal defects are filed under row 8."
+  },
+  {
+   "row": 8,
+   "name": "Frightened",
+   "status": "fail",
+   "notes": "F05, F06, F12, F13, F28"
+  },
+  {
+   "row": 9,
+   "name": "Eaten ghosts",
+   "status": "partial",
+   "notes": "F09. Eyes reach the house and revive: 21 of 21, 15 of 16 and 30 of 31 in `probe_ghost_stuck.out`."
+  },
+  {
+   "row": 10,
+   "name": "Ghost house",
+   "status": "partial",
+   "notes": "F10, F11"
+  },
+  {
+   "row": 11,
+   "name": "Cruise Elroy",
+   "status": "pass",
+   "notes": "Thresholds and speeds L1-21+ match the Dossier. Elroy chases in scatter and is suspended after death until Clyde leaves (game.py:135, 338). The tunnel-speed defect is F08."
+  },
+  {
+   "row": 12,
+   "name": "Collisions",
+   "status": "pass",
+   "notes": "Tile-equality check, so pass-through is reproduced as in the arcade. Death and life loss work."
+  },
+  {
+   "row": 13,
+   "name": "Scoring",
+   "status": "fail",
+   "notes": "F04, F19, F20, F21, F22"
+  },
+  {
+   "row": 14,
+   "name": "Flow and presentation",
+   "status": "fail",
+   "notes": "F14, F15, F16, F17, F23"
+  },
+  {
+   "row": 15,
+   "name": "Controls",
+   "status": "fail",
+   "notes": "F18"
+  },
+  {
+   "row": 16,
+   "name": "Engine",
+   "status": "pass",
+   "notes": "Fixed 60 Hz tick. The same seed gives an identical per-tick hash (`probe_determinism.out`). Runs headless. Sprites are drawn in code."
+  },
+  {
+   "row": 17,
+   "name": "Bot rules",
+   "status": "pass",
+   "notes": "The bot reads only visible state (tiles, pellets, ghost blue/normal, level) and returns one direction per tick through `set_pacman_direction`. It mutates nothing."
+  },
+  {
+   "row": 18,
+   "name": "Bot quality and benchmark",
+   "status": "partial",
+   "notes": "F26"
+  },
+  {
+   "row": 19,
+   "name": "Tests",
+   "status": "fail",
+   "notes": "F27"
+  },
+  {
+   "row": 20,
+   "name": "Code quality",
+   "status": "partial",
+   "notes": "F29, F30"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F01",
+   "row": 6,
+   "severity": "critical",
+   "title": "Ghosts get stuck at corners because look-ahead decisions are applied on the current tile",
+   "evidence": "`probe_stuck_micro.out`: Blinky reaches (17,14) at tick 12, then from tick 16 to tick 399 alternates x 140.0/140.95 with dir right/down and never leaves the tile. `probe_ghost_stuck.out` (3 bot games of 3 minutes each): each ghost spends 10-30% of play ticks stuck for 2 s or more on one tile (seed 1: blinky 1787 of 9901 ticks; about 50 episodes per game). `probe_idle.out`: Pac-Man given no input survives 300 s with 0 deaths on seeds 1-3. Failing tests: `test_ghost_does_not_jitter_at_corner_next_to_house` and `test_idle_pacman_is_caught_within_60_seconds`.",
+   "location": "pacman/entities.py:249-259; pacman/entities.py:416",
+   "suggested_fix": "Store the chosen direction as `next_dir` when the ghost enters a tile, and apply it only when the ghost crosses that tile's centre. Then compute the next decision for the tile after that."
+  },
+  {
+   "id": "F02",
+   "row": 6,
+   "severity": "critical",
+   "title": "Ghosts cannot use the side tunnel",
+   "evidence": "`probe_tunnel_ghost.out`: Blinky (chase, Pac-Man at (3,17)) heads right, reverses at x=211 (tile 26), then stalls at (19,17) because of F01. `wrapped through tunnel: False`. `probe_ghost_trace.out`: `ghost_tunnel_wraps: 0` across 5 bot games of 600 s each. Failing test: `test_ghost_wraps_through_side_tunnel`.",
+   "location": "pacman/entities.py:241-247",
+   "suggested_fix": "Wrap x (`maze.wrap_x` on tile x) in `_open_dirs` and `_decision_tile` when on `TUNNEL_ROW`."
+  },
+  {
+   "id": "F18",
+   "row": 15,
+   "severity": "critical",
+   "title": "`python main.py` never opens a window, so a human cannot play",
+   "evidence": "`probe_main_headless.out`: with `SDL_VIDEODRIVER` unset and `DISPLAY=:0`, it prints `Renderer(headless=True); SDL_VIDEODRIVER='dummy'`. Failing test: `test_main_opens_a_window_by_default`.",
+   "location": "main.py:15; main.py:42; main.py:62",
+   "suggested_fix": "Set the dummy driver only when `--headless` is passed."
+  },
+  {
+   "id": "F04",
+   "row": 13,
+   "severity": "major",
+   "title": "Ghost-eat chain never escalates",
+   "evidence": "`probe_rules.out` P1 observed `[200, 200, 200, 200]`. `probe_ghost_trace.out` shows only 200/400/600 increments in full games. Failing test: `test_ghost_chain_200_400_800_1600`.",
+   "location": "pacman/entities.py:175; pacman/game.py:395-399",
+   "suggested_fix": "Keep one `ghost_chain` counter on `Game`, reset it in `_trigger_fright`, and use it in `_eat_ghost`."
+  },
+  {
+   "id": "F05",
+   "row": 8,
+   "severity": "major",
+   "title": "No reversal when fright starts, and a stale reversal fires after fright ends",
+   "evidence": "`probe_rules.out` P3: `reversed? False`. `reverse_pending` was True during fright and still True after fright ended. Failing tests: `test_ghosts_reverse_when_fright_starts` and `test_no_reversal_pending_after_fright_ends`.",
+   "location": "pacman/game.py:300-310; pacman/entities.py:284-292; pacman/entities.py:296-300",
+   "suggested_fix": "Handle `reverse_pending` before the frightened branch."
+  },
+  {
+   "id": "F06",
+   "row": 8,
+   "severity": "major",
+   "title": "Ghosts in or leaving the house are not frightened by an energizer",
+   "evidence": "`probe_rules.out` P4: `pinky ('leaving', False), inky ('house', False), clyde ('house', False)`. Failing test: `test_house_ghosts_frightened_by_energizer`.",
+   "location": "pacman/game.py:307",
+   "suggested_fix": "Apply `frightened` to the `house`, `leaving` and `normal` states, leaving only eyes and entering ghosts out."
+  },
+  {
+   "id": "F07",
+   "row": 1,
+   "severity": "major",
+   "title": "Tunnel slowdown applies along the whole of row 17",
+   "evidence": "`probe_rules.out` P5: the ghost at (8,17) and at (19,17) has speed 0.5051, which is the tunnel speed. Normal speed is 0.9470. Failing test: `test_tunnel_slowdown_only_inside_tunnel`.",
+   "location": "pacman/maze.py:44-45; pacman/game.py:182",
+   "suggested_fix": "Make `is_in_tunnel(x, y)` check row 17 and `x <= 5 or x >= 22`."
+  },
+  {
+   "id": "F08",
+   "row": 4,
+   "severity": "major",
+   "title": "Fright and Elroy speeds override the tunnel slowdown",
+   "evidence": "`probe_rules.out` P5: the frightened ghost in the tunnel moves at 0.6313 (tunnel 0.5051). Elroy-2 in the tunnel moves at 1.0732. Failing test: `test_frightened_ghost_slowed_in_tunnel`.",
+   "location": "pacman/game.py:174-182",
+   "suggested_fix": "Check the tunnel first (after eyes), then fright, then Elroy."
+  },
+  {
+   "id": "F09",
+   "row": 9,
+   "severity": "major",
+   "title": "No freeze after eating a ghost",
+   "evidence": "`probe_rules.out` P2: Pac-Man dx on the next tick was -1.01. Failing test: `test_score_freeze_after_eating_ghost`.",
+   "location": "pacman/game.py:395-399",
+   "suggested_fix": "Add a freeze-timer state (about 60 ticks) that skips the actor updates and shows the points."
+  },
+  {
+   "id": "F10",
+   "row": 10,
+   "severity": "major",
+   "title": "Energizers do not advance the house dot counters",
+   "evidence": "`probe_rules.out` P6: Inky's counter stayed at 0 and the global counter stayed at 0. Failing test: `test_energizer_counts_for_house_dot_counter`.",
+   "location": "pacman/game.py:279-281",
+   "suggested_fix": "Run the counter, fruit and Elroy logic for both pellet types, and only add the fright trigger for energizers."
+  },
+  {
+   "id": "F11",
+   "row": 10,
+   "severity": "major",
+   "title": "No-dot timer is disabled while the global counter is active, after a death",
+   "evidence": "`probe_rules.out` P7: 10 s after a death with no dots eaten, all three ghosts were still in the house. A fresh level forced Inky out at tick 240. Failing test: `test_no_dot_timer_forces_ghost_out_after_death`.",
+   "location": "pacman/game.py:346-358",
+   "suggested_fix": "Evaluate the timer regardless of `global_counter_active`."
+  },
+  {
+   "id": "F12",
+   "row": 8,
+   "severity": "major",
+   "title": "Fright PRNG is not reset after losing a life",
+   "evidence": "`probe_rules.out` P8 observed `False`. Failing test: `test_fright_rng_reset_after_life_lost`.",
+   "location": "pacman/game.py:118-146; pacman/game.py:66",
+   "suggested_fix": "Reseed the shared RNG in `new_life_positions`."
+  },
+  {
+   "id": "F19",
+   "row": 13,
+   "severity": "major",
+   "title": "High score is never updated",
+   "evidence": "`probe_rules.out` P16: at game over the score was 5000 and `high_score` was 0. Failing test: `test_high_score_tracks_score`.",
+   "location": "pacman/game.py:50",
+   "suggested_fix": "Update `high_score = max(high_score, score)` whenever the score changes, and carry it into new games."
+  },
+  {
+   "id": "F14",
+   "row": 14,
+   "severity": "major",
+   "title": "Attract/title screen is unreachable",
+   "evidence": "`probe_rules.out` P13: `Game()` starts in state `ready`. Failing test: `test_new_game_starts_in_attract_mode`.",
+   "location": "pacman/game.py:54; pacman/game.py:83",
+   "suggested_fix": "Do not set `READY` in the constructor path. Enter READY from `start_game`."
+  },
+  {
+   "id": "F15",
+   "row": 14,
+   "severity": "major",
+   "title": "HUD has no lives or fruit-level indicator, and the high score is at the bottom",
+   "evidence": "`screens/02_playing.png` shows no lives or fruit icons, and there is no lives drawing anywhere in render.py.",
+   "location": "pacman/render.py:195-199",
+   "suggested_fix": "Draw the 1UP and HIGH SCORE labels on top, life icons for `lives-1`, and up to 7 recent fruit icons at the bottom."
+  },
+  {
+   "id": "F26",
+   "row": 18,
+   "severity": "major",
+   "title": "Benchmark numbers are inflated by the broken ghosts",
+   "evidence": "`bench_results.json` summary as listed above. `probe_idle.out` and `probe_ghost_stuck.out`.",
+   "location": "bench_results.json; probes/probe_idle.out",
+   "suggested_fix": "Fix F01 and F02 and rerun `bench.py` before judging the bot. Add a stall/oscillation metric to the benchmark output."
+  },
+  {
+   "id": "F27",
+   "row": 19,
+   "severity": "major",
+   "title": "Tests assert constants and miss behaviour",
+   "evidence": "The branch suite passes 30/30 while the audit suite fails 24 behavioural checks (`tests/pytest_output.txt`).",
+   "location": "tests/test_pacman.py:295",
+   "suggested_fix": "Replace the constant assertions with tick-driven scenarios like those in `test_audit_failing.py`."
+  },
+  {
+   "id": "F13",
+   "row": 8,
+   "severity": "minor",
+   "title": "Frightened direction search is not clockwise",
+   "evidence": "`probe_rules.out` P9. Failing test: `test_frightened_search_order_is_clockwise`.",
+   "location": "pacman/entities.py:290; pacman/maze.py:95",
+   "suggested_fix": "Use a separate clockwise list for the frightened rotation."
+  },
+  {
+   "id": "F28",
+   "row": 8,
+   "severity": "minor",
+   "title": "Per-level flash counts are ignored",
+   "evidence": "File and line as above, plus `grep -n flashes pacman/*.py`.",
+   "location": "pacman/render.py:152",
+   "suggested_fix": "Start flashing at `flashes * 28` ticks before fright ends and toggle every 14 ticks."
+  },
+  {
+   "id": "F16",
+   "row": 14,
+   "severity": "minor",
+   "title": "No death animation and no level-clear maze flash",
+   "evidence": "`screens/04_dying.png`, `screens/05_clear_0.png` and `screens/05_clear_30.png` (identical blue maze).",
+   "location": "pacman/render.py:122-124; pacman/render.py:84-104",
+   "suggested_fix": "Draw a timed death animation from `state_timer`. Alternate the wall colour during `CLEAR`."
+  },
+  {
+   "id": "F17",
+   "row": 14,
+   "severity": "minor",
+   "title": "Synthesized audio is never played",
+   "evidence": "`probes/pyflakes.out`.",
+   "location": "main.py:48",
+   "suggested_fix": "Emit game events (dot, energizer, ghost eaten, death) and play them through `Audio`."
+  },
+  {
+   "id": "F20",
+   "row": 13,
+   "severity": "minor",
+   "title": "Fruit does not spawn if the 70th or 170th object is an energizer",
+   "evidence": "`probe_rules.out` P15: `fruit spawned: False`. Failing test: `test_fruit_spawns_when_70th_object_is_energizer`.",
+   "location": "pacman/game.py:279-281; pacman/game.py:284-286",
+   "suggested_fix": "Same as F10."
+  },
+  {
+   "id": "F21",
+   "row": 13,
+   "severity": "minor",
+   "title": "Fruit stays on screen after Pac-Man dies",
+   "evidence": "`probe_rules.out` P14: `fruit after death: True`. Failing test: `test_fruit_removed_on_death`.",
+   "location": "pacman/game.py:402-411, 118-146",
+   "suggested_fix": "Set `self.fruit = None` on death."
+  },
+  {
+   "id": "F23",
+   "row": 14,
+   "severity": "minor",
+   "title": "Pac-Man and Blinky start at x=108 instead of x=112",
+   "evidence": "`probe_rules.out` P17. Failing test: `test_actors_start_between_columns_13_and_14`.",
+   "location": "pacman/entities.py:41-48, 183-196",
+   "suggested_fix": "Start at `x = 14 * TILE_SIZE`."
+  },
+  {
+   "id": "F24",
+   "row": 3,
+   "severity": "minor",
+   "title": "Pac-Man stops 4 px short of the tile centre at walls",
+   "evidence": "`probe_rules.out` P11: stop x 8.01, tile centre 12.0. Failing test: `test_pacman_stops_at_tile_centre_against_wall`.",
+   "location": "pacman/entities.py:100-137",
+   "suggested_fix": "Clamp to the centre of the current tile when the next tile is blocked."
+  },
+  {
+   "id": "F25",
+   "row": 3,
+   "severity": "minor",
+   "title": "Pre-turn window depends on tile column parity",
+   "evidence": "`probe_rules.out` P12. Failing tests: `test_preturn_window_same_at_every_intersection[9]` and `[21]`.",
+   "location": "pacman/entities.py:60-62",
+   "suggested_fix": "Use `floor(x / TILE_SIZE)` and an explicit pixel-distance window instead of `round()`."
+  },
+  {
+   "id": "F22",
+   "row": 13,
+   "severity": "cosmetic",
+   "title": "Fruit is drawn at x=116, not 112",
+   "evidence": "`probe_rules.out` P14: `('cherry', 116, 164)`. Failing test: `test_fruit_centered_below_house`.",
+   "location": "pacman/game.py:29",
+   "suggested_fix": "Use pixel position (112, 164)."
+  },
+  {
+   "id": "F29",
+   "row": 20,
+   "severity": "cosmetic",
+   "title": "Two disagreeing fruit tables, and `galboss` has no colour",
+   "evidence": "`probe_rules.out` P14 (names and missing colour).",
+   "location": "pacman/constants.py:114-145; pacman/constants.py:259-264; pacman/render.py:29",
+   "suggested_fix": "Delete one table and use the Dossier names everywhere."
+  },
+  {
+   "id": "F30",
+   "row": 20,
+   "severity": "cosmetic",
+   "title": "Dead code and unused imports",
+   "evidence": "`probes/pyflakes.out`.",
+   "location": "pacman/maze.py:4; pacman/render.py:11; main.py:19",
+   "suggested_fix": "Remove the unused symbols and move the timings into constants."
+  }
+ ]
+}

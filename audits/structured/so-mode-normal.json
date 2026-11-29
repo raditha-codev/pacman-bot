@@ -1,0 +1,176 @@
+{
+ "branch": "mode-normal",
+ "commit_sha": "d00fe0c1e4efeae86f3e2c51e6528b7725c960ef",
+ "rubric": [
+  {
+   "row": 1,
+   "name": "Maze",
+   "status": "pass",
+   "notes": "28x31 maze in a 28x36-tile (224x288) screen, 240 dots, 4 energizers that blink, tunnel, ghost tunnel slowdown measured at 40/45/50%, 4 no-up tiles"
+  },
+  {
+   "row": 2,
+   "name": "Pac-Man speeds and dot pauses",
+   "status": "partial",
+   "notes": "Normal and fright speeds OK; speed while eating dots too low (F-03)"
+  },
+  {
+   "row": 3,
+   "name": "Cornering and buffered input",
+   "status": "pass",
+   "notes": "3 pre/4 post pixels from the left, 4/3 from the right; queued turn taken at the next opening"
+  },
+  {
+   "row": 4,
+   "name": "Ghost speeds",
+   "status": "pass",
+   "notes": "Normal/fright/tunnel/Elroy within 0.6% of Table A.1 at levels 1, 2, 5, 21; eyes and house speeds are not in the Dossier"
+  },
+  {
+   "row": 5,
+   "name": "Targeting",
+   "status": "pass"
+  },
+  {
+   "row": 6,
+   "name": "Intersection decisions",
+   "status": "pass"
+  },
+  {
+   "row": 7,
+   "name": "Mode schedule",
+   "status": "pass",
+   "notes": "Measured switches at 7/20/7/20/5 s; reversal on next tile entry; timer frozen during fright"
+  },
+  {
+   "row": 8,
+   "name": "Frightened",
+   "status": "partial",
+   "notes": "Durations and flashes match; PRNG depends on the game seed (F-02)"
+  },
+  {
+   "row": 9,
+   "name": "Eaten ghosts",
+   "status": "pass"
+  },
+  {
+   "row": 10,
+   "name": "Ghost house",
+   "status": "pass"
+  },
+  {
+   "row": 11,
+   "name": "Cruise Elroy",
+   "status": "pass"
+  },
+  {
+   "row": 12,
+   "name": "Collisions",
+   "status": "pass",
+   "notes": "3 tile-swap pass-throughs and 0 other escapes in 10 bot games"
+  },
+  {
+   "row": 13,
+   "name": "Scoring, fruit, extra life",
+   "status": "pass",
+   "notes": "Fruit lifetime measured at 593 frames"
+  },
+  {
+   "row": 14,
+   "name": "Flow and presentation",
+   "status": "pass",
+   "notes": "Intermissions (optional) missing"
+  },
+  {
+   "row": 15,
+   "name": "Controls",
+   "status": "pass"
+  },
+  {
+   "row": 16,
+   "name": "Engine",
+   "status": "pass",
+   "notes": "Benchmark rerun matches the committed results apart from wall_seconds"
+  },
+  {
+   "row": 17,
+   "name": "Bot rules",
+   "status": "fail",
+   "notes": "Bot reads hidden timers and flags (F-01)"
+  },
+  {
+   "row": 18,
+   "name": "Bot quality",
+   "status": "partial",
+   "notes": "Benchmark verified (mean 21521, median 20970, best 39400, 2.2 levels, 1.203 deaths/level, 18/20 reached L2+); stalls, oscillation and many level-1 deaths (F-04)"
+  },
+  {
+   "row": 19,
+   "name": "Tests",
+   "status": "partial",
+   "notes": "47 pass, but they miss F-01/F-02/F-03 (F-05)"
+  },
+  {
+   "row": 20,
+   "name": "Code quality",
+   "status": "pass",
+   "notes": "Only a cosmetic dead-code finding (F-06)"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F-01",
+   "row": 17,
+   "severity": "critical",
+   "title": "Bot reads hidden state: mode_frames_left, fright_frames_left, reverse_pending, elroy",
+   "evidence": "p_bot_hidden.py logs the bot reading mode_frames_left, fright_frames_left, elroy and GhostView.reverse_pending; test_bot_reads_only_on_screen_information fails; PROMPT.md allows only information visible on screen",
+   "location": "pacman/game.py:436-441; pacman/bot.py:81,94,97,114,168,182",
+   "suggested_fix": "Remove the hidden fields from Observation, or have the bot derive them from visible cues; add a test on the allowed field set."
+  },
+  {
+   "id": "F-02",
+   "row": 8,
+   "severity": "minor",
+   "title": "Frightened PRNG seeded from the game seed, so fright paths differ between games",
+   "evidence": "p_fright_prng.py: the first direction differs between game seeds 0/1/2/3; test_fright_prng_identical_across_games fails; the Dossier says the PRNG is reset with the same initial seed so paths repeat",
+   "location": "pacman/actors.py:169; pacman/game.py:66",
+   "suggested_fix": "Seed FrightRNG with a fixed constant that does not depend on the game seed."
+  },
+  {
+   "id": "F-03",
+   "row": 2,
+   "severity": "minor",
+   "title": "Pac-Man 2-2.5% too slow while eating dots (remaining steps discarded on dot frames)",
+   "evidence": "p_speeds.py measures dot speeds of 76.7/84.7/76.7% at L2/L5/L21 against Dossier Table A.1 values of 79/87/79%, and fright-dot speeds of 76.7/81.4/84.7% against 79/83/87%; p_dotstep.py counts 272 discarded steps in 400 ticks; 3 parametrized tests fail",
+   "location": "pacman/game.py:253-254",
+   "suggested_fix": "Do not break out of the step loop after _eat; apply only the 1/3-frame pause."
+  },
+  {
+   "id": "F-04",
+   "row": 18,
+   "severity": "minor",
+   "title": "Bot stalls near end of level, oscillates, and dies often on level 1",
+   "evidence": "p_bot_quality.py over seeds 1-20: 77 deaths (25 on L1), 73 in chase mode; seed 1 goes 3339 frames without scoring with 2 pellets left on L2 (p_bot_stall.py); up to 143 reversals per 1000 frames",
+   "location": "pacman/bot.py:172 (6-frame replan cooldown); pacman/bot.py:90-160 (prediction)",
+   "suggested_fix": "Add a stall timeout or end-game pellet seeking, hysteresis against reversals, and full chase-target simulation for Pinky and Inky."
+  },
+  {
+   "id": "F-05",
+   "row": 19,
+   "severity": "minor",
+   "title": "Tests miss dot-eating speed, the bot information rule, PRNG reproducibility, pass-through and post-death Elroy",
+   "evidence": "47 repo tests pass while 5 audit tests fail; the cited tests check only the pause counter, mutation, or a single seed",
+   "location": "tests/test_maze_movement.py:89; tests/test_house_scoring_fruit.py:153; tests/test_ghosts.py:59",
+   "suggested_fix": "Add the audit tests and tests for pass-through and Elroy suspension after a death."
+  },
+  {
+   "id": "F-06",
+   "row": 20,
+   "severity": "cosmetic",
+   "title": "Dead or tautological code and magic numbers",
+   "evidence": "bot.py:106 '(LEFT if True else RIGHT)' with hard-coded (13, 14)/30.0; bot.py:116 unused 'entered'; render.py:269 conditional with identical branches",
+   "location": "pacman/bot.py:106,116; pacman/render.py:269",
+   "suggested_fix": "Delete the dead branches and variable, and use maze constants."
+  }
+ ]
+}
