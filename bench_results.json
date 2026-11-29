@@ -4,11 +4,11 @@
   "games": [
     {
       "seed": 1,
-      "score": 6740,
+      "score": 6170,
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 9391,
+      "ticks": 12702,
       "end_reason": "game_over"
     },
     {
@@ -17,16 +17,16 @@
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 7081,
+      "ticks": 7085,
       "end_reason": "game_over"
     },
     {
       "seed": 3,
-      "score": 4890,
-      "level_reached": 1,
-      "levels_cleared": 0,
+      "score": 7750,
+      "level_reached": 2,
+      "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 5300,
+      "ticks": 13376,
       "end_reason": "game_over"
     },
     {
@@ -35,34 +35,34 @@
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 11841,
+      "ticks": 11883,
       "end_reason": "game_over"
     },
     {
       "seed": 5,
-      "score": 3340,
-      "level_reached": 1,
-      "levels_cleared": 0,
-      "deaths": 3,
-      "ticks": 4325,
+      "score": 21200,
+      "level_reached": 7,
+      "levels_cleared": 6,
+      "deaths": 4,
+      "ticks": 33972,
       "end_reason": "game_over"
     },
     {
       "seed": 6,
-      "score": 6540,
-      "level_reached": 2,
-      "levels_cleared": 1,
+      "score": 9270,
+      "level_reached": 3,
+      "levels_cleared": 2,
       "deaths": 3,
-      "ticks": 15841,
+      "ticks": 23600,
       "end_reason": "game_over"
     },
     {
       "seed": 7,
-      "score": 6320,
+      "score": 6200,
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 9658,
+      "ticks": 9258,
       "end_reason": "game_over"
     },
     {
@@ -71,43 +71,43 @@
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 13436,
+      "ticks": 15142,
       "end_reason": "game_over"
     },
     {
       "seed": 9,
-      "score": 3530,
-      "level_reached": 1,
-      "levels_cleared": 0,
+      "score": 8360,
+      "level_reached": 3,
+      "levels_cleared": 2,
       "deaths": 3,
-      "ticks": 7289,
+      "ticks": 15286,
       "end_reason": "game_over"
     },
     {
       "seed": 10,
-      "score": 7290,
+      "score": 7340,
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 10873,
+      "ticks": 13156,
       "end_reason": "game_over"
     },
     {
       "seed": 11,
-      "score": 22830,
-      "level_reached": 7,
-      "levels_cleared": 6,
-      "deaths": 4,
-      "ticks": 27381,
+      "score": 9300,
+      "level_reached": 3,
+      "levels_cleared": 2,
+      "deaths": 3,
+      "ticks": 13923,
       "end_reason": "game_over"
     },
     {
       "seed": 12,
-      "score": 6340,
+      "score": 6530,
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 8410,
+      "ticks": 12547,
       "end_reason": "game_over"
     },
     {
@@ -116,7 +116,7 @@
       "level_reached": 4,
       "levels_cleared": 3,
       "deaths": 4,
-      "ticks": 14949,
+      "ticks": 15369,
       "end_reason": "game_over"
     },
     {
@@ -125,52 +125,52 @@
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 8284,
+      "ticks": 8305,
       "end_reason": "game_over"
     },
     {
       "seed": 15,
-      "score": 7130,
+      "score": 7760,
       "level_reached": 2,
       "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 14854,
+      "ticks": 15236,
       "end_reason": "game_over"
     },
     {
       "seed": 16,
-      "score": 2750,
+      "score": 3320,
       "level_reached": 1,
       "levels_cleared": 0,
       "deaths": 3,
-      "ticks": 4640,
+      "ticks": 6522,
       "end_reason": "game_over"
     },
     {
       "seed": 17,
-      "score": 3250,
+      "score": 3260,
       "level_reached": 1,
       "levels_cleared": 0,
       "deaths": 3,
-      "ticks": 4313,
+      "ticks": 4373,
       "end_reason": "game_over"
     },
     {
       "seed": 18,
-      "score": 8910,
-      "level_reached": 3,
-      "levels_cleared": 2,
+      "score": 6360,
+      "level_reached": 2,
+      "levels_cleared": 1,
       "deaths": 3,
-      "ticks": 15606,
+      "ticks": 8992,
       "end_reason": "game_over"
     },
     {
       "seed": 19,
-      "score": 12120,
+      "score": 11560,
       "level_reached": 4,
       "levels_cleared": 3,
       "deaths": 4,
-      "ticks": 19832,
+      "ticks": 22276,
       "end_reason": "game_over"
     },
     {
@@ -179,19 +179,19 @@
       "level_reached": 3,
       "levels_cleared": 2,
       "deaths": 3,
-      "ticks": 12957,
+      "ticks": 13984,
       "end_reason": "game_over"
     }
   ],
   "summary": {
-    "mean_score": 7332,
-    "median_score": 6360.0,
-    "best_score": 22830,
-    "mean_levels_cleared": 1.3,
+    "mean_score": 7952,
+    "median_score": 6935.0,
+    "best_score": 21200,
+    "mean_levels_cleared": 1.55,
     "total_deaths": 63,
-    "total_levels_played": 46,
-    "deaths_per_level": 1.3695652173913044,
+    "total_levels_played": 51,
+    "deaths_per_level": 1.2352941176470589,
     "deaths_per_level_definition": "total deaths / total levels played, counting the last level entered in each game",
-    "games_reached_level_2_plus": 15
+    "games_reached_level_2_plus": 18
   }
 }
