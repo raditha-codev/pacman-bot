@@ -61,21 +61,25 @@ class Renderer:
 
     # -- static maze ---------------------------------------------------------
     def _build_maze(self):
+        """Draw the maze as blue wall outlines on black, like the arcade."""
         s = self.maze_surface
         s.fill(BLACK)
-        # Draw walls as filled blue tiles with a darker inner line for depth.
+        path_chars = ".o -"
+        t = 2  # wall stroke thickness in px
         for y, row in enumerate(MAZE_ROWS):
             for x, ch in enumerate(row):
-                if ch in "#|_":
-                    r = pygame.Rect(x * 8, y * 8, 8, 8)
-                    pygame.draw.rect(s, WALL_BLUE, r)
-        # Redraw pellets-free corridors black so walls read as outlines.
-        for y in range(SCREEN_H):
-            for x in range(SCREEN_W):
-                ch = MAZE_ROWS[y][x]
-                if ch in ".o -":
-                    r = pygame.Rect(x * 8, y * 8, 8, 8)
-                    pygame.draw.rect(s, BLACK, r)
+                if ch not in "#|_":
+                    continue
+                px, py = x * 8, y * 8
+                # blue stroke on each edge that faces a walkable corridor
+                if y > 0 and MAZE_ROWS[y - 1][x] in path_chars:
+                    pygame.draw.rect(s, WALL_BLUE, (px, py, 8, t))
+                if y < SCREEN_H - 1 and MAZE_ROWS[y + 1][x] in path_chars:
+                    pygame.draw.rect(s, WALL_BLUE, (px, py + 8 - t, 8, t))
+                if x > 0 and MAZE_ROWS[y][x - 1] in path_chars:
+                    pygame.draw.rect(s, WALL_BLUE, (px, py, t, 8))
+                if x < SCREEN_W - 1 and MAZE_ROWS[y][x + 1] in path_chars:
+                    pygame.draw.rect(s, WALL_BLUE, (px + 8 - t, py, t, 8))
         # Ghost-house door
         pygame.draw.rect(s, (255, 255, 255), (13 * 8, 15 * 8, 16, 8))
 
