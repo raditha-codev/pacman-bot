@@ -43,6 +43,7 @@ def park_ghosts(g, *keep):
             gh.tile = tile_at(gh.px, gh.py)
             gh.dots = -10 ** 6
     g.release_limit = 10 ** 9
+    g._update_house = lambda: None      # nobody is let out
 
 
 def clear_pellets(g, keep=()):
