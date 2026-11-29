@@ -8,6 +8,7 @@ from pacman.constants import SCREEN_HEIGHT, SCREEN_WIDTH, TICK_RATE, Direction, 
 from pacman.game import Game, Phase
 from pacman.render import Renderer
 from pacman.sound import SoundBank
+from pacman.view import observe
 
 
 HIGH_SCORE_PATH = Path.home() / ".pacman_fusion_highscore"
@@ -84,7 +85,7 @@ def run(*, seed: int, scale: int, bot_enabled: bool) -> None:
                 if not paused and game.phase is not Phase.GAME_OVER:
                     accumulator += elapsed
                     while accumulator >= _STEP_SECONDS:
-                        intent = bot.choose() if bot_enabled else pending_intent
+                        intent = bot.choose(observe(game)) if bot_enabled else pending_intent
                         pending_intent = None
                         game.step(intent)
                         for game_event in game.events:
