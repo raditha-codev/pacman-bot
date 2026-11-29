@@ -19,6 +19,10 @@ class Bot:
         self.horizon = horizon            # ticks of look-ahead
         self.max_nodes = max_nodes        # route segments simulated per decision
         self.replan_ticks = replan_ticks
+        self.near_penalty = 150.0         # per tile a ghost is closer than 4 at the horizon
+        self.dot_pull = 0.5               # per tile of distance to the nearest dot
+        self.energizer_cost = 300.0
+        self.cut_at_budget = True
         self.stall_ticks = 240            # no dot for this long => look elsewhere
         self.avoid_ticks = 600
         self.avoid_radius = 12
@@ -104,7 +108,7 @@ class Bot:
             gained = sim.score - score
             if gained:
                 if gained == 50 and sim.dots_left > _ENERGIZERS_LEFT(sim):
-                    gained -= self._energizer_cost(sim)
+                    gained -= self.energizer_cost
                 value += gained * (0.7 + 0.3 * t_left / horizon)
             st = sim.state
             if st != G.PLAY:
@@ -125,6 +129,8 @@ class Bot:
         back = pac.dir ^ 2
         ex = [d for d in EXITS[pac.tile] if d != back]
         if self._nodes + len(ex) > self._budget:
+            if self.cut_at_budget:
+                return value + self._leaf(sim)
             # out of budget: just carry on straight (or any way) to the horizon
             ex = [pac.dir] if pac.dir in ex else ex[:1]
         best = -1e18
@@ -134,10 +140,6 @@ class Bot:
             if v > best:
                 best = v
         return value + best
-
-    def _energizer_cost(self, sim: G.Game) -> float:
-        """Energizers are worth saving until ghosts are close enough to eat."""
-        return 300.0
 
     def _leaf(self, sim: G.Game) -> float:
         pac = sim.pac
@@ -161,8 +163,8 @@ class Bot:
                 if g.state == G.OUT:
                     d = dist[g.tile]
                     if d <= 3:
-                        v -= 20.0 * (4 - d)
-        return v - 4.0 * _nearest_dot(sim, pac.tile, self._avoid)
+                        v -= self.near_penalty * (4 - d)
+        return v - self.dot_pull * _nearest_dot(sim, pac.tile, self._avoid)
 
 
 def _ENERGIZERS_LEFT(sim: G.Game) -> int:
