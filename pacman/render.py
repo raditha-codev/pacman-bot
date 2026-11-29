@@ -49,11 +49,15 @@ class Renderer:
             pygame.init()
             self.screen = pygame.display.set_mode((self.w, self.h))
             pygame.display.set_caption("Pac-Man")
+            self.maze_surface = pygame.Surface((SCREEN_PX_W, SCREEN_PX_H))
+            self._build_maze()
+            self.font_big = _font(24 * scale // 3)
+            self.font_small = _font(12)
+        else:
+            self.screen = None
+            self.maze_surface = None
+            self.font_big = self.font_small = None
         self.clock = pygame.time.Clock() if not headless else None
-        self.maze_surface = pygame.Surface((SCREEN_PX_W, SCREEN_PX_H))
-        self._build_maze()
-        self.font_big = _font(24 * scale // 3)
-        self.font_small = _font(12)
 
     # -- static maze ---------------------------------------------------------
     def _build_maze(self):

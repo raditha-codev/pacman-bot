@@ -23,10 +23,10 @@ from pacman.audio import Audio
 from pacman.constants import FPS
 
 _KEY_DIRS = {
-    pygame.K_UP: "up", pygame.K_w: "up", pygame.K_W: "up",
-    pygame.K_DOWN: "down", pygame.K_s: "down", pygame.K_S: "down",
-    pygame.K_LEFT: "left", pygame.K_a: "left", pygame.K_A: "left",
-    pygame.K_RIGHT: "right", pygame.K_d: "right", pygame.K_D: "right",
+    pygame.K_UP: "up", pygame.K_w: "up",
+    pygame.K_DOWN: "down", pygame.K_s: "down",
+    pygame.K_LEFT: "left", pygame.K_a: "left",
+    pygame.K_RIGHT: "right", pygame.K_d: "right",
 }
 
 
