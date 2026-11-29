@@ -61,6 +61,8 @@ class PacMan(Actor):
         super().__init__(maze, 0, 0, LEFT)
         self.desired_direction = LEFT
         self.freeze_frames = 0
+        self.corner_direction = None
+        self.corner_remaining = 0.0
         self.reset()
 
     def reset(self):
@@ -69,6 +71,8 @@ class PacMan(Actor):
         self.direction = LEFT
         self.desired_direction = LEFT
         self.freeze_frames = 0
+        self.corner_direction = None
+        self.corner_remaining = 0.0
 
     def set_input(self, direction):
         if direction in DIRECTIONS:
@@ -102,6 +106,8 @@ class PacMan(Actor):
             return False
         if desired == OPPOSITE[self.direction]:
             self.direction = desired
+            self.corner_direction = None
+            self.corner_remaining = 0.0
             return True
 
         tile = self.tile
@@ -126,8 +132,22 @@ class PacMan(Actor):
             along = 0
             perp_ok = True
         if perp_ok and -3.5 <= along <= 4.0:
+            old_direction = self.direction
             self.direction = desired
-            self._snap_perpendicular()
+            self.corner_direction = None
+            self.corner_remaining = 0.0
+            # A true arcade pre-turn keeps travel along the old axis while
+            # adding movement along the new axis, briefly doubling speed at a
+            # 45-degree angle. Only the pre-turn half can make forward
+            # progress toward the new centerline; late turns simply align.
+            if along >= 0 and old_direction in (LEFT, RIGHT) and desired in (UP, DOWN):
+                self.corner_direction = old_direction
+                self.corner_remaining = abs(cx - self.x)
+            elif along >= 0 and old_direction in (UP, DOWN) and desired in (LEFT, RIGHT):
+                self.corner_direction = old_direction
+                self.corner_remaining = abs(cy - self.y)
+            else:
+                self._snap_perpendicular()
             return True
         return False
 
@@ -135,7 +155,8 @@ class PacMan(Actor):
         if self.freeze_frames > 0:
             self.freeze_frames -= 1
             return
-        self._snap_perpendicular()
+        if self.corner_direction is None:
+            self._snap_perpendicular()
         self.try_turn()
         if self.direction == STOP:
             return
@@ -143,6 +164,21 @@ class PacMan(Actor):
         step = speed * dt
         nx = self.x + self.direction[0] * step
         ny = self.y + self.direction[1] * step
+        if self.corner_direction is not None and self.corner_remaining > 0:
+            corner_step = min(step, self.corner_remaining)
+            nx += self.corner_direction[0] * corner_step
+            ny += self.corner_direction[1] * corner_step
+            self.corner_remaining -= corner_step
+            if self.corner_remaining <= 1e-6:
+                # The old-axis centerline has been reached; finish the turn.
+                tile = self.maze.tile_at_pixel(nx, ny)
+                ccx, ccy = self.maze.center(tile)
+                if self.direction in (UP, DOWN):
+                    nx = ccx
+                else:
+                    ny = ccy
+                self.corner_direction = None
+                self.corner_remaining = 0.0
 
         # Clamp at the center of a tile when the next tile is a wall. Actors in
         # the original are centerline-locked, so this is the stable wall stop.
@@ -177,6 +213,7 @@ class Ghost(Actor):
         self.force_release = False
         self.house_phase = 0.0
         self.last_decision_tile = None
+        self.exit_right = False
         if self.name == "blinky":
             self.x, self.y = 112.0, 92.0
             self.direction = LEFT
@@ -194,7 +231,7 @@ class Ghost(Actor):
     def release(self, preferred_left=True):
         if self.state == "house":
             self.state = "leaving"
-            self.exit_direction = LEFT if preferred_left else RIGHT
+            self.exit_direction = LEFT if preferred_left and not self.exit_right else RIGHT
 
     def target_tile(self, game):
         pac_tile = game.pac.tile
@@ -310,22 +347,41 @@ class Ghost(Actor):
             self.release()
 
     def update_active(self, game, speed, dt):
-        step_size = speed * dt
-        # Direction decisions occur when the actor reaches a tile center. Speeds
-        # are fractional pixels per tick, so use the current step as the snap
-        # tolerance and carry no meaningful positional error forward.
+        remaining = speed * dt
         if self.state == "eyes" and self.tile in ((13, 11), (14, 11)) and abs(self.x - 112) < TILE:
             self.state = "entering"
             return
-        if self.tile != self.last_decision_tile and self.near_center(max(step_size, 1.0)):
-            self.snap_center()
-            target = self.target_tile(game)
-            self.direction = self.choose_direction(game, target)
-            self.last_decision_tile = self.tile
-        if self.direction == STOP:
-            return
-        self.x += self.direction[0] * step_size
-        self.y += self.direction[1] * step_size
+
+        # Move in centerline segments. If this tick crosses a tile center,
+        # consume only the distance needed to reach it, make the arcade-style
+        # direction decision there, and carry the leftover distance into the
+        # newly chosen direction. This avoids tolerance-dependent missed turns
+        # at fractional speeds and preserves exact total distance per tick.
+        while remaining > 1e-9:
+            if self.direction == STOP:
+                break
+            tile = self.tile
+            cx, cy = self.maze.center(tile)
+            dx, dy = self.direction
+            distance_to_center = (cx - self.x) * dx + (cy - self.y) * dy
+            if (
+                tile != self.last_decision_tile
+                and -1e-9 <= distance_to_center <= remaining
+                and (abs(cx - self.x) > 1e-9 or abs(cy - self.y) > 1e-9)
+            ):
+                travel = max(0.0, distance_to_center)
+                self.x += dx * travel
+                self.y += dy * travel
+                remaining -= travel
+                self.snap_center()
+                target = self.target_tile(game)
+                self.direction = self.choose_direction(game, target)
+                self.last_decision_tile = tile
+                continue
+
+            self.x += dx * remaining
+            self.y += dy * remaining
+            remaining = 0.0
         self.wrap()
 
     def update(self, game, speed, dt):

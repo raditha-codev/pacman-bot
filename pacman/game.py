@@ -291,6 +291,8 @@ class Game:
             for ghost in self.ghosts.values():
                 if ghost.state == "active":
                     ghost.direction = (-ghost.direction[0], -ghost.direction[1])
+                elif ghost.state == "house":
+                    ghost.exit_right = True
 
     def update_house_timer(self):
         self.since_last_dot += DT

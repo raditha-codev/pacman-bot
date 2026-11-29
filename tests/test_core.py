@@ -63,6 +63,8 @@ def test_pacman_buffered_early_corner_turn():
     assert pac.try_turn()
     assert pac.direction == DOWN
     assert pac.y == pytest.approx(maze.center((1, 5))[1])
+    # A real pre-turn does not teleport Pac-Man horizontally to the turn center.
+    assert pac.x == pytest.approx(maze.center((1, 5))[0] - 3)
 
 
 def test_collision_same_tile_causes_death():
@@ -271,3 +273,57 @@ def test_bot_returns_a_legal_direction_intent():
     bot = Bot(game.maze)
     direction = bot.choose(game.visible_state())
     assert direction in {UP, LEFT, DOWN, RIGHT}
+
+
+def test_direction_tie_break_order_up_left_down_right():
+    game = chase_game()
+    ghost = game.ghosts["blinky"]
+    ghost.set_tile_center((1, 1))
+    ghost.direction = DOWN  # reverse (up) is excluded
+    # Down and right are equidistant from this target; down precedes right.
+    assert ghost.choose_direction(game, (-7, -7)) == DOWN
+
+
+def test_mode_change_reverses_active_ghosts_and_fright_pauses_clock():
+    game = playing_game()
+    blinky = game.ghosts["blinky"]
+    blinky.state = "active"
+    blinky.direction = RIGHT
+    game.mode_index = 0
+    game.mode_elapsed = 7.0 - 1 / 60
+    game.update_mode_clock()
+    assert game.mode_index == 1
+    assert blinky.direction == LEFT
+    elapsed = game.mode_elapsed
+    index = game.mode_index
+    game.frightened_timer = 1.0
+    game.update_mode_clock()
+    assert game.mode_index == index
+    assert game.mode_elapsed == pytest.approx(elapsed)
+
+
+def test_tunnel_uses_reduced_ghost_speed():
+    game = playing_game()
+    blinky = game.ghosts["blinky"]
+    blinky.state = "active"
+    blinky.set_tile_center((1, 14))
+    tunnel_speed = game.ghost_speed(blinky)
+    blinky.set_tile_center((8, 8))
+    normal_speed = game.ghost_speed(blinky)
+    assert tunnel_speed < normal_speed
+
+
+def test_same_seed_bot_replay_is_deterministic():
+    def run():
+        game = playing_game(seed=7)
+        bot = Bot(game.maze)
+        for _ in range(1200):
+            game.tick(bot.choose(game.visible_state()))
+        return (
+            game.score,
+            game.pac.tile,
+            tuple((name, g.tile, g.state) for name, g in game.ghosts.items()),
+            game.dots_remaining,
+        )
+
+    assert run() == run()
