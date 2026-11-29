@@ -140,6 +140,8 @@ def choose_direction(
     ]
     if not exits:
         return None
+    if len(exits) == 1:
+        return exits[0]
     if rng is not None:
         start = rng.randrange(len(_CLOCKWISE))
         return next(

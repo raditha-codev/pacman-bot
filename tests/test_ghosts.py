@@ -57,6 +57,13 @@ def test_restricted_up_and_clockwise_frightened_retry():
     assert choose_direction(ARCADE_MAZE, intersection, D.RIGHT, (12, 12), rng=Random(5)) is D.UP
 
 
+def test_frightened_uses_no_random_choice_in_a_corridor():
+    rng = Random(5)
+    state = rng.getstate()
+    assert choose_direction(ARCADE_MAZE, (1, 7), D.DOWN, (1, 7), rng=rng) is D.DOWN
+    assert rng.getstate() == state
+
+
 def test_roaming_plan_is_made_one_tile_ahead_and_kept_until_center():
     blinky = Ghost(Kind.BLINKY, (39, 68), D.RIGHT)
     target = (6, 4)
