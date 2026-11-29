@@ -3,195 +3,186 @@
 The bot only *reads* game state and returns one direction intent per tick,
 exactly like a human pressing an arrow key.  It never mutates game state.
 
-Strategy: follow an explicit BFS path to the nearest remaining pellet,
-re-planned whenever a pellet is eaten or ghost pressure demands it.  A ghost
-threat field adds an emergency flee override and biases path choice away from
-live ghosts and toward frightened (edible) ones.
+Strategy
+--------
+* At each tile centre (the only place Pac-Man can turn) the bot picks the
+  open neighbour that minimises a BFS "distance to nearest pellet" field,
+  plus a penalty for live ghosts and a bonus for frightened ones.
+* Between centres it holds its committed heading, which avoids the
+  boundary oscillation that a naive per-tile replanner suffers from.
+* When a frightened ghost is close and no live ghost is near, the bot
+  pathfinds to it instead of to pellets, eating it for the chain bonus.
 """
 from __future__ import annotations
 
 from collections import deque
 
-from .maze import neighbors4, DIRECTIONS, OPPOSITE
+from .maze import DIRECTIONS, OPPOSITE, TUNNEL_ROW
 from .constants import SCREEN_W, SCREEN_H
 
 _DIRS = ("up", "left", "down", "right")
+_INF = 10 ** 6
+_DECIDE_DIST = 2.6          # px from tile centre that counts as a decision point
+_FIELD_TTL = 12             # ticks between distance-field recomputes
 
 
 class Bot:
     def __init__(self, seed: int = 0):
         self.seed = seed
         self._game = None
-        self._path = None          # list of (x, y) tiles from next step to food
-        self._path_key = None
-        self._last_dir = None
+        self._committed = None
+        self._field = None          # {(x,y): dist to nearest source}
+        self._field_key = None      # pellets_eaten / chase target it was built for
+        self._field_age = 0
 
     def attach(self, game):
         self._game = game
-        self._path = None
-        self._path_key = None
-        self._last_dir = None
+        self._committed = None
+        self._field = None
+        self._field_key = None
+        self._field_age = 0
 
+    # -- helpers ---------------------------------------------------------------
     def _walkable(self, x, y):
         return self._game.maze.is_walkable_pacman(x, y)
 
-    # -- threat field ---------------------------------------------------------
-    def _ghost_threat(self, x, y):
+    def _neighbours(self, x, y):
+        """Walkable 4-neighbours, including the side-tunnel wrap on row 17."""
+        for name in _DIRS:
+            dx, dy = DIRECTIONS[name]
+            nx, ny = x + dx, y + dy
+            if name == "left" and x == 0 and y == TUNNEL_ROW:
+                nx = SCREEN_W - 1
+            elif name == "right" and x == SCREEN_W - 1 and y == TUNNEL_ROW:
+                nx = 0
+            if self._walkable(nx, ny):
+                yield nx, ny, name
+
+    def _all_food_tiles(self):
+        m = self._game.maze
+        return [(x, y) for y in range(SCREEN_H) for x in range(SCREEN_W)
+                if m.has_pellet(x, y)]
+
+    # -- distance field ---------------------------------------------------------
+    def _build_field(self, sources):
+        dist = {}
+        q = deque()
+        for s in sources:
+            if s not in dist:
+                dist[s] = 0
+                q.append(s)
+        while q:
+            x, y = q.popleft()
+            d = dist[(x, y)]
+            for nx, ny, _ in self._neighbours(x, y):
+                if (nx, ny) not in dist:
+                    dist[(nx, ny)] = d + 1
+                    q.append((nx, ny))
+        return dist
+
+    def _ghost_info(self):
+        """Return (live_threats, frightened_targets) as lists of tiles."""
         g = self._game
-        danger = 0.0
-        bonus = 0.0
+        threats, targets = [], []
         for gh in g.ghosts.values():
             if gh.state != "normal":
                 continue
-            gx, gy = gh.tile()
-            gd = abs(gx - x) + abs(gy - y)
+            t = gh.tile()
             if gh.frightened and g.fright_timer > 0:
-                if gd <= 5:
-                    bonus -= 60.0
-                continue
-            if gd <= 1:
-                danger += 500.0
-            elif gd <= 2:
-                danger += 120.0
-            elif gd <= 3:
-                danger += 40.0
-            elif gd <= 5:
-                danger += 8.0
-        return danger, bonus
+                targets.append(t)
+            else:
+                threats.append(t)
+        return threats, targets
 
-    # -- path planning ---------------------------------------------------------
-    def _nearest_food_tile(self, sx, sy):
-        m = self._game.maze
-        # BFS outward from (sx, sy) to the nearest pellet/energizer tile.
-        # (sx, sy) is pre-marked seen so the start tile itself is never a target.
-        seen = {(sx, sy)}
-        q = deque([(sx, sy)])
-        parent = {}
-        target = None
-        while q:
-            x, y = q.popleft()
-            for nx, ny, _ in neighbors4(x, y, self._walkable):
-                if (nx, ny) in seen:
-                    continue
-                seen.add((nx, ny))
-                parent[(nx, ny)] = (x, y)
-                if m.has_pellet(nx, ny):
-                    target = (nx, ny)
-                    q.clear()
-                    break
-                q.append((nx, ny))
-        if target is None:
+    def _chase_target(self, ptx, pty):
+        """Pick a frightened ghost to chase, or None."""
+        _, targets = self._ghost_info()
+        if not targets:
             return None
-        # backtrack to build the tile path (excluding start)
-        path = []
-        cur = target
-        while cur != (sx, sy):
-            path.append(cur)
-            cur = parent[cur]
-        path.reverse()
-        return path
+        _, threats = self._ghost_info()
+        # don't chase if a live ghost is close to Pac-Man
+        for gx, gy in threats:
+            if abs(gx - ptx) + abs(gy - pty) <= 4:
+                return None
+        # nearest frightened ghost
+        return min(targets, key=lambda t: abs(t[0] - ptx) + abs(t[1] - pty))
 
-    def _recompute(self):
-        g = self._game
-        tx, ty = g.pacman.tile()
-        self._path = self._nearest_food_tile(tx, ty)
-        self._path_key = g.pellets_eaten()
+    def _field_for(self, key, sources):
+        if self._field is None or self._field_key != key or self._field_age >= _FIELD_TTL:
+            self._field = self._build_field(sources)
+            self._field_key = key
+            self._field_age = 0
+        self._field_age += 1
+        return self._field
 
     # -- decision ---------------------------------------------------------------
     def decide(self):
         g = self._game
         if g is None or g.state != "playing":
+            self._committed = None
+            self._field = None
             return None
 
         p = g.pacman
         tx, ty = p.tile()
+        cx, cy = p.x - (tx * 8 + 4), p.y - (ty * 8 + 4)
+        near_center = (cx * cx + cy * cy) ** 0.5 <= _DECIDE_DIST
 
-        # Emergency flee: a live ghost is about to collide -> pick the safest
-        # open direction regardless of food.
-        flee = self._flee_direction()
-        if flee is not None:
-            self._last_dir = flee
-            return flee
+        # Hold heading between decision points.
+        if self._committed and not near_center:
+            return self._committed
 
-        key = g.pellets_eaten()
-        if self._path is None or self._path_key != key or not self._path:
-            self._recompute()
-            if not self._path:
-                return self._last_dir or p.dir
+        threats, targets = self._ghost_info()
+        chase = self._chase_target(tx, ty)
 
-        # Follow the path: head toward the next waypoint tile.
-        # Drop waypoints we have already reached / passed.
-        while self._path and self._path[0] == (tx, ty):
-            self._path.pop(0)
-        # If the immediate next waypoint is not adjacent (path stale), replan.
-        if not self._path:
-            self._recompute()
-            if not self._path:
-                return self._last_dir or p.dir
-        wx, wy = self._path[0]
-        if abs(wx - tx) + abs(wy - ty) != 1:
-            self._recompute()
-            if not self._path:
-                return self._last_dir or p.dir
-            wx, wy = self._path[0]
+        # Build / refresh the distance field.
+        if chase is not None:
+            key = ("ghost", chase, g.pellets_eaten())
+            field = self._field_for(key, [chase])
+        else:
+            key = ("food", g.pellets_eaten(), g.level)
+            food = self._all_food_tiles()
+            if not food:
+                self._committed = p.dir
+                return p.dir
+            field = self._field_for(key, food)
 
-        # Choose the open direction that steps onto the waypoint.  Prefer to
-        # keep current heading when it also makes progress (fewer turns).
-        want_dx, want_dy = wx - tx, wy - ty
-        want_dir = None
-        for d in _DIRS:
-            if DIRECTIONS[d] == (want_dx, want_dy):
-                want_dir = d
-                break
-        if want_dir is None:
-            self._recompute()
-            return self._last_dir or p.dir
-
-        # Only turn when it is legal and, if continuing straight also reaches
-        # the waypoint area, keep straight to avoid jitter.
-        open_dirs = [d for d in _DIRS
-                     if self._walkable(tx + DIRECTIONS[d][0], ty + DIRECTIONS[d][1])]
-        if want_dir in open_dirs:
-            # bias toward continuing current direction on ties
-            if p.dir in open_dirs and p.dir != want_dir:
-                # check whether continuing also heads toward the waypoint
-                cdx, cdy = DIRECTIONS[p.dir]
-                if abs((tx + cdx) - wx) + abs((ty + cdy) - wy) <= 1:
-                    self._last_dir = p.dir
-                    return p.dir
-            self._last_dir = want_dir
-            return want_dir
-        # waypoint blocked (shouldn't happen) -> fall back to safest open dir
-        self._recompute()
-        return self._last_dir or p.dir
-
-    # -- ghost avoidance ---------------------------------------------------------
-    def _flee_direction(self):
-        g = self._game
-        p = g.pacman
-        tx, ty = p.tile()
-        # Find live ghosts within a short Manhattan radius.
-        danger = []
-        for gh in g.ghosts.values():
-            if gh.state != "normal" or (gh.frightened and g.fright_timer > 0):
+        # Candidate moves at this decision point.
+        best_dir, best_cost = None, None
+        cur_dir = p.dir
+        for nx, ny, name in self._neighbours(tx, ty):
+            # Strongly avoid reversing unless it is clearly best.
+            cost = field.get((nx, ny), _INF)
+            if cost >= _INF:
                 continue
-            gx, gy = gh.tile()
-            if abs(gx - tx) + abs(gy - ty) <= 3:
-                danger.append((gx, gy))
-        if not danger:
-            return None
-        # Choose the open neighbour maximising distance from the nearest ghost.
-        best, best_score = None, None
-        for d in _DIRS:
-            dx, dy = DIRECTIONS[d]
-            nx, ny = tx + dx, ty + dy
-            if not self._walkable(nx, ny):
-                continue
-            min_gd = min(abs(gx - nx) + abs(gy - ny) for gx, gy in danger)
-            # penalise reversing into a ghost
-            score = min_gd
-            if d == OPPOSITE.get(self._last_dir or p.dir, None):
-                score -= 0.5
-            if best_score is None or score > best_score:
-                best_score, best = score, d
-        return best
+            # ghost penalties / bonuses.  These are deliberately small (a few
+            # tiles of detour) so pellet-seeking dominates unless a ghost is
+            # genuinely close; large penalties made the bot refuse food and
+            # oscillate.
+            for gx, gy in threats:
+                gd = abs(gx - nx) + abs(gy - ny)
+                if gd <= 1:
+                    cost += 1000
+                elif gd == 2:
+                    cost += 25
+                elif gd == 3:
+                    cost += 4
+            for gx, gy in targets:
+                gd = abs(gx - nx) + abs(gy - ny)
+                if gd <= 2:
+                    cost -= 20
+            # tie-breaks: prefer continuing straight, then not reversing
+            if name == cur_dir:
+                cost -= 0.5
+            elif name == OPPOSITE.get(cur_dir):
+                cost += 0.5
+            if best_cost is None or cost < best_cost:
+                best_cost, best_dir = cost, name
+
+        if best_dir is None:
+            # no walkable progress; keep current heading (may be reversing out)
+            self._committed = cur_dir
+            return cur_dir
+
+        self._committed = best_dir
+        return best_dir
