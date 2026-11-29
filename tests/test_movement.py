@@ -2,8 +2,9 @@ import pytest
 
 from pacman.actors import PacMan, PixelClock
 from pacman.constants import BASE_SPEED, Direction, TICK_RATE
-from pacman.game import Dot, Game
+from pacman.game import Dot
 from pacman.maze import ARCADE_MAZE, MAZE_ROWS, RESTRICTED_TILES, Maze, in_tunnel, tile_center
+from tests.helpers import playing_game
 
 
 def test_arcade_maze():
@@ -41,7 +42,7 @@ def test_invalid_maze(rows):
 
 
 def test_straight_movement_stops_at_wall_and_reverses():
-    game = Game()
+    game = playing_game()
     game.pellets.clear()
     game.pacman.position = tile_center((2, 4))
     for _ in range(12):
@@ -61,7 +62,7 @@ def test_straight_movement_stops_at_wall_and_reverses():
     ],
 )
 def test_tunnel_wrap(start, direction, expected):
-    game = Game()
+    game = playing_game()
     game.pacman.position = start
     game.step(direction)
     assert game.pacman.position == expected
@@ -122,7 +123,7 @@ def test_latest_intent_replaces_a_buffered_turn():
     ],
 )
 def test_dot_pauses_keep_buffering_input(dot, pause, start):
-    game = Game()
+    game = playing_game()
     game.pacman.position = start
     assert game.step() is dot
     assert game.dots_remaining == 243

@@ -1,10 +1,11 @@
 import pytest
 
 from pacman.constants import SPEED_DENOMINATOR, Direction as D, Mode, level_rules
-from pacman.game import DEATH_TICKS, GHOST_FREEZE_TICKS, Dot, Game, Phase
+from pacman.game import DEATH_TICKS, GHOST_FREEZE_TICKS, RESPAWN_READY_TICKS, Dot, Phase
 from pacman.ghosts import GhostKind as Kind, GhostStatus as Status
 from pacman.house import DOOR_ENTRANCE, GhostHouse, initial_ghosts
 from pacman.maze import PACMAN_START, tile_center
+from tests.helpers import playing_game
 
 
 def test_preferred_ghost_alone_counts_personal_dots():
@@ -70,7 +71,7 @@ def test_no_dot_timer_resets_on_food_and_forces_only_preferred_ghost(level, time
 
 
 def test_game_mode_reversal_and_frightened_expiry():
-    game = Game()
+    game = playing_game()
     blinky = game.ghosts[Kind.BLINKY]
     game.mode_controller.remaining = 1
     game.step()
@@ -91,7 +92,7 @@ def test_game_mode_reversal_and_frightened_expiry():
 
 @pytest.mark.parametrize(("level", "mode", "blue"), [(1, Mode.FRIGHTENED, True), (17, Mode.SCATTER, False)])
 def test_energizer_resets_chain_and_signals_reversal_even_without_blue(level, mode, blue):
-    game = Game(level=level)
+    game = playing_game(level=level)
     game.pacman.position = (16, 52)
     game.ghost_chain = 3
     assert game.step() is Dot.ENERGIZER
@@ -107,7 +108,7 @@ def test_energizer_resets_chain_and_signals_reversal_even_without_blue(level, mo
 
 
 def test_frightened_turns_are_deterministic_for_equal_game_seeds():
-    games = [Game(seed=125), Game(seed=125)]
+    games = [playing_game(seed=125), playing_game(seed=125)]
     original_rng_state = games[0].rng.getstate()
     for game in games:
         game.pacman.position = (16, 52)
@@ -118,7 +119,7 @@ def test_frightened_turns_are_deterministic_for_equal_game_seeds():
 
 
 def test_elroy_thresholds_and_release_after_life_loss():
-    game = Game()
+    game = playing_game()
     game.energizers.clear()
     game.pellets = set(sorted(game.pellets)[:21])
     assert game.elroy_stage == 0
@@ -132,6 +133,8 @@ def test_elroy_thresholds_and_release_after_life_loss():
     for _ in range(DEATH_TICKS):
         game.step()
     assert game.elroy_stage == 0
+    for _ in range(RESPAWN_READY_TICKS):
+        game.step()
     game.house.ticks_without_dot = game.rules.house_timeout_ticks - 1
     game.ghosts[Kind.PINKY].status = game.ghosts[Kind.INKY].status = Status.ROAMING
     game.step()
@@ -140,7 +143,7 @@ def test_elroy_thresholds_and_release_after_life_loss():
 
 
 def test_shared_tile_collision_starts_death_then_resets_positions_not_dots():
-    game = Game()
+    game = playing_game()
     game.pacman.position = (12, 36)
     game.ghosts[Kind.BLINKY].position = (15, 36)
     game.pellets.remove((1, 4))
@@ -152,6 +155,9 @@ def test_shared_tile_collision_starts_death_then_resets_positions_not_dots():
     for _ in range(DEATH_TICKS):
         game.step()
     assert game.lives == 2
+    assert game.phase is Phase.READY
+    for _ in range(RESPAWN_READY_TICKS):
+        game.step()
     assert game.phase is Phase.PLAYING
     assert game.pacman.position == PACMAN_START
     assert game.ghosts[Kind.BLINKY].position == DOOR_ENTRANCE
@@ -162,7 +168,7 @@ def test_shared_tile_collision_starts_death_then_resets_positions_not_dots():
 
 
 def test_last_life_enters_game_over():
-    game = Game()
+    game = playing_game()
     game.lives = 1
     game.ghosts[Kind.BLINKY].position = game.pacman.position
     game._check_collisions()
@@ -174,7 +180,7 @@ def test_last_life_enters_game_over():
 
 
 def test_tile_swap_is_not_a_collision_and_eyes_are_harmless():
-    game = Game()
+    game = playing_game()
     game.pacman.position = (47, 68)
     game.pacman.direction = D.RIGHT
     blinky = game.ghosts[Kind.BLINKY]
@@ -191,7 +197,7 @@ def test_tile_swap_is_not_a_collision_and_eyes_are_harmless():
 
 
 def test_eating_frightened_ghosts_scores_chain_and_freezes_action():
-    game = Game()
+    game = playing_game()
     game._energize()
     for kind, points in zip(Kind, (200, 400, 800, 1600)):
         ghost = game.ghosts[kind]
@@ -218,7 +224,7 @@ def test_eating_frightened_ghosts_scores_chain_and_freezes_action():
     ],
 )
 def test_eyes_find_door_revive_and_exit(kind, start, heading, revived):
-    game = Game()
+    game = playing_game()
     ghost = game.ghosts[kind]
     ghost.position = tile_center(start)
     ghost.status = Status.EYES
