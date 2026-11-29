@@ -1,12 +1,13 @@
 from collections import deque
-from functools import cache
+from functools import cache, lru_cache
 from typing import NamedTuple
 
 from .bot_preview import collision_risk, turn_pivot
-from .constants import BASE_SPEED, TICK_RATE, TILE_SIZE, Direction, level_rules
+from .constants import BASE_SPEED, TICK_RATE, TILE_SIZE, Direction, Mode, level_rules
 from .game import Phase
 from .ghosts import GhostKind, GhostStatus
 from .maze import ARCADE_MAZE, RESTRICTED_TILES, Tile, in_tunnel, neighbor, pixel_tile, tile_center
+from .modes import ModeController
 from .view import GameView
 
 
@@ -16,6 +17,7 @@ _LINKS = {
 }
 _HORIZON = 9
 _BEAM_WIDTH = 18
+_IMMINENT_COLLISION_RISK = 115
 _BASE_PER_TICK = float(BASE_SPEED / TICK_RATE)
 
 
@@ -32,25 +34,39 @@ def _distances(start: Tile) -> dict[Tile, int]:
     return distances
 
 
-@cache
-def _ghost_distances(start: Tile, initial_heading: Direction) -> dict[Tile, int]:
+@lru_cache(maxsize=4096)
+def _ghost_distances(
+    start: Tile, initial_heading: Direction, reverse_after: int | None = None, restrict_up: bool = True,
+) -> dict[Tile, int]:
     distances = {start: 0}
     queue = deque([(start, initial_heading, 0)])
-    seen = {(start, initial_heading)}
+    seen = {(start, initial_heading, 0)}
     while queue:
         current, heading, distance = queue.popleft()
         if distance == _HORIZON + 3:
             continue
         for tile, turn in _LINKS[current]:
-            if turn is heading.opposite or (turn is Direction.UP and current in RESTRICTED_TILES):
+            if distance == reverse_after:
+                if turn is not heading.opposite:
+                    continue
+            elif turn is heading.opposite or (restrict_up and turn is Direction.UP and current in RESTRICTED_TILES):
                 continue
-            state = tile, turn
+            state = tile, turn, 0 if reverse_after is None or distance >= reverse_after else distance + 1
             if state in seen:
                 continue
             seen.add(state)
             distances.setdefault(tile, distance + 1)
             queue.append((tile, turn, distance + 1))
     return distances
+
+
+@cache
+def _next_junction(tile: Tile, heading: Direction) -> tuple[Tile, int]:
+    distance = 0
+    while len(_LINKS[tile]) == 2:
+        tile, heading = next((t, d) for t, d in _LINKS[tile] if d is not heading.opposite)
+        distance += 1
+    return tile, distance
 
 
 class _Threat(NamedTuple):
@@ -74,8 +90,25 @@ class Bot:
         self._recent: deque[Tile] = deque(maxlen=20)
         self._last_dots = 0
         self._stale = 0
+        self._schedule: ModeController | None = None
+        self._previous: GameView | None = None
+
+    def _observe_schedule(self, view: GameView) -> None:
+        previous, self._previous = self._previous, view
+        if view.phase is not Phase.PLAYING:
+            self._schedule = None
+            return
+        if previous and previous.phase is Phase.READY:
+            self._schedule = ModeController(level_rules(view.level))
+        elif self._schedule and previous and not previous.ghost_pause:
+            self._schedule.advance()
+        if self._schedule:
+            self._schedule.frightened_remaining = view.frightened_ticks
+            if self._schedule.mode is not view.mode:
+                self._schedule = None
 
     def choose(self, view: GameView) -> Direction | None:
+        self._observe_schedule(view)
         if view.phase is not Phase.PLAYING:
             self._anchor = None
             self._recent.clear()
@@ -101,6 +134,11 @@ class Bot:
         ticks_per_tile = TILE_SIZE / (_BASE_PER_TICK * pac_speed / 100)
         dots = view.pellets | view.energizers
         fruit = pixel_tile(view.fruit) if view.fruit is not None else None
+        mode = self._schedule.base_mode if self._schedule else (
+            Mode.CHASE if view.mode is Mode.FRIGHTENED else view.mode
+        )
+        remaining = self._schedule.remaining if self._schedule else None
+        switch_in = None if remaining is None else remaining + view.frightened_ticks
         threats = []
         for ghost in view.ghosts:
             if ghost.status is not GhostStatus.ROAMING or ghost.tile not in _LINKS:
@@ -118,12 +156,22 @@ class Bot:
             cx, cy = tile_center(ghost.tile)
             gx, gy = ghost.position
             progress = ((gx - cx) * dx + (gy - cy) * dy) / TILE_SIZE
+            ratio = speed / pac_speed
+            reversal = None if switch_in is None else max(1, round(switch_in * ratio / ticks_per_tile + progress))
+            distances = _ghost_distances(ghost.tile, ghost.direction, None, not ghost.frightened)
+            if reversal is not None and reversal <= _HORIZON:
+                reversing = _ghost_distances(ghost.tile, ghost.direction, reversal, not ghost.frightened)
+                distances = distances | {tile: min(distances.get(tile, 30), steps) for tile, steps in reversing.items()}
             threats.append(_Threat(
-                _ghost_distances(ghost.tile, ghost.direction), progress, speed / pac_speed,
-                view.frightened_ticks / ticks_per_tile if ghost.frightened else 0,
+                distances, progress, ratio,
+                max(0.0, view.frightened_ticks / ticks_per_tile - (2.0 if ghost.flashing else 0.0))
+                if ghost.frightened else 0,
             ))
 
-        def evaluate(path, tile, depth):
+        def ghost_eta(threat, tile):
+            return (threat.distances.get(tile, 30) - threat.progress) / threat.ratio
+
+        def evaluate(path, tile, heading, depth):
             arrival = depth - 0.4
             fresh = tile not in path.tiles
             safe_until = path.safe_until
@@ -142,7 +190,7 @@ class Bot:
                 if tile in view.pellets:
                     reward += 6.5
                 elif tile in view.energizers:
-                    reward += 4 if closest - arrival > 4.5 else 14
+                    reward += 4 if closest - arrival > 4.5 or arrival < safe_until else 14
                     if rules.frightened_ticks:
                         safe_until = arrival + rules.frightened_ticks / ticks_per_tile
                 if tile == fruit:
@@ -153,6 +201,15 @@ class Bot:
             if arrival >= safe_until:
                 gap = closest - arrival
                 reward -= min(120, max(0.0, 3.2 - gap) ** 2 * (8.5 if depth <= 3 else 3.7))
+                if depth == 1 and gap <= 2:
+                    exit_tile, extra = _next_junction(tile, heading)
+                    exit_arrival = arrival + extra
+                    if extra and exit_arrival >= safe_until:
+                        escape_margin = min(
+                            (max(threat.edible_until, ghost_eta(threat, exit_tile)) - exit_arrival
+                             for threat in threats), default=30,
+                        )
+                        reward -= min(3, max(0.0, -escape_margin) ** 2)
             return path.score + reward / (1 + depth * 0.13), safe_until
 
         paths = [
@@ -169,7 +226,7 @@ class Bot:
                             continue
                     elif heading is path.heading.opposite:
                         continue
-                    score, safe_until = evaluate(path, tile, depth)
+                    score, safe_until = evaluate(path, tile, heading, depth)
                     children.append(_Path(score, (*path.tiles, tile), heading, path.intent, safe_until))
             if not children:
                 break
@@ -193,14 +250,19 @@ class Bot:
             )
             return path.score - food_weight * distance
 
+        previews_per_intent = 4 if self._stale >= 4 else 2
         finalists = [
             path for intent in intents
             for path in sorted(
                 (path for path in paths if path.intent is intent), key=rank, reverse=True
-            )[:2]
+            )[:previews_per_intent]
         ]
         distance_from_pacman = _distances(pixel_tile(view.pacman_position))
-        return max(
-            finalists,
-            key=lambda path: rank(path) - 0.35 * collision_risk(view, path.tiles, rules, distance_from_pacman),
-        ).intent
+
+        def final_score(path):
+            risk = collision_risk(
+                view, path.tiles, rules, distance_from_pacman, mode=mode, switch_in=switch_in,
+            )
+            return risk < _IMMINENT_COLLISION_RISK, rank(path) - 0.35 * risk
+
+        return max(finalists, key=final_score).intent

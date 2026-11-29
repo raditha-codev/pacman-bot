@@ -1,7 +1,8 @@
 from .actors import PacMan, PixelClock
 from .constants import SPEED_DENOMINATOR, TILE_SIZE, Direction, LevelRules, Mode
 from .ghosts import Ghost, GhostKind, GhostStatus, choose_direction
-from .maze import ARCADE_MAZE, Pixel, Tile, neighbor, tile_center
+from .house import DOOR_ENTRANCE, move_inside
+from .maze import ARCADE_MAZE, Pixel, Tile, neighbor, pixel_tile, tile_center
 from .view import GameView
 
 
@@ -16,25 +17,34 @@ def turn_pivot(position: Pixel, heading: Direction) -> Tile | None:
 
 
 def collision_risk(
-    view: GameView, route: tuple[Tile, ...], rules: LevelRules, distances: dict[Tile, int]
+    view: GameView, route: tuple[Tile, ...], rules: LevelRules, distances: dict[Tile, int],
+    *, mode: Mode | None = None, switch_in: int | None = None,
 ) -> float:
     """Estimate collision risk by moving independent actors from visible poses."""
     pacman = PacMan(view.pacman_position, view.pacman_direction)
     pac_clock = PixelClock(SPEED_DENOMINATOR // 2)
     red = next(ghost for ghost in view.ghosts if ghost.kind is GhostKind.BLINKY)
     blinky = Ghost(red.kind, red.position, red.direction)
-    mode = Mode.CHASE if view.mode is Mode.FRIGHTENED else view.mode
+    if mode is None:
+        mode = Mode.CHASE if view.mode is Mode.FRIGHTENED else view.mode
+    mode_ticks = None if switch_in is None else switch_in - view.frightened_ticks
     fright = view.frightened_ticks
     dots = len(view.pellets) + len(view.energizers)
     first, second = rules.elroy_dots
     elroy = 2 if dots <= second else 1 if dots <= first else 0
     ghosts = []
     for visible in view.ghosts:
-        if visible.status is not GhostStatus.ROAMING or distances.get(visible.tile, 99) > 13:
+        if visible.status is GhostStatus.ROAMING:
+            distance = distances.get(visible.tile, 99)
+        elif visible.status is GhostStatus.EXITING:
+            distance = distances.get(pixel_tile(DOOR_ENTRANCE), 99)
+        else:
+            continue
+        if distance > 13:
             continue
         if visible.frightened and fright >= _LOOKAHEAD_TICKS:
             continue
-        ghost = Ghost(visible.kind, visible.position, visible.direction, frightened=visible.frightened)
+        ghost = Ghost(visible.kind, visible.position, visible.direction, visible.status, visible.frightened)
         if visible.kind is GhostKind.BLINKY:
             blinky = ghost
         ghosts.append(ghost)
@@ -42,9 +52,14 @@ def collision_risk(
         return 0
 
     def choose(ghost: Ghost, tile: Tile, heading: Direction) -> Direction | None:
-        return choose_direction(ARCADE_MAZE, tile, heading, ghost.target(pacman, blinky, mode, elroy))
+        return choose_direction(
+            ARCADE_MAZE, tile, heading, ghost.target(pacman, blinky, mode, elroy),
+            restrict_up=not ghost.frightened,
+        )
 
     for ghost in ghosts:
+        if ghost.status is not GhostStatus.ROAMING:
+            continue
         tile = ghost.tile
         x, y = ghost.position
         cx, cy = tile_center(tile)
@@ -64,6 +79,13 @@ def collision_risk(
             if not fright:
                 for ghost in ghosts:
                     ghost.frightened = False
+        elif mode_ticks is not None:
+            mode_ticks -= 1
+            if not mode_ticks:
+                mode = Mode.CHASE if mode is Mode.SCATTER else Mode.SCATTER
+                mode_ticks = None
+                for ghost in ghosts:
+                    ghost.signal_reversal()
         if cursor + 1 < len(route) and turn_pivot(pacman.position, pacman.direction) == route[cursor]:
             heading = next(heading for heading in Direction if neighbor(route[cursor], heading) == route[cursor + 1])
             pacman.queue_intent(heading)
@@ -92,8 +114,10 @@ def collision_risk(
                     break
         for ghost in ghosts:
             for _ in range(ghost.clock.advance(ghost.speed(rules, elroy))):
-                if not ghost.move_roaming(ARCADE_MAZE, lambda tile, heading: choose(ghost, tile, heading)):
+                if ghost.status is GhostStatus.EXITING:
+                    move_inside(ghost)
+                elif not ghost.move_roaming(ARCADE_MAZE, lambda tile, heading: choose(ghost, tile, heading)):
                     break
-            if not ghost.frightened and ghost.tile == pacman.tile:
+            if ghost.status is GhostStatus.ROAMING and not ghost.frightened and ghost.tile == pacman.tile:
                 return 12 + 150 * (1 - tick / _LOOKAHEAD_TICKS) ** 2
     return 0
