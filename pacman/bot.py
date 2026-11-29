@@ -158,7 +158,7 @@ class Bot:
                 reward -= 3
             if arrival >= safe_until:
                 gap = closest - arrival
-                reward -= min(120, max(0.0, 2.35 - gap) ** 2 * (6.5 if depth <= 2 else 2.2))
+                reward -= min(120, max(0.0, 3.2 - gap) ** 2 * (8.5 if depth <= 3 else 3.7))
             return path.score + reward / (1 + depth * 0.13), safe_until
 
         paths = [
