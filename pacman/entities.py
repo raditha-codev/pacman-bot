@@ -176,6 +176,7 @@ class Ghost(Actor):
         self.dot_counter = 0
         self.force_release = False
         self.house_phase = 0.0
+        self.last_decision_tile = None
         if self.name == "blinky":
             self.x, self.y = 112.0, 92.0
             self.direction = LEFT
@@ -254,7 +255,7 @@ class Ghost(Actor):
         if frightened:
             # The arcade PRNG tries a pseudo-random direction first and then
             # proceeds clockwise until a legal non-reverse direction is found.
-            order = [UP, LEFT, DOWN, RIGHT]
+            order = [UP, RIGHT, DOWN, LEFT]
             start = game.rng.randrange(4)
             for i in range(4):
                 candidate = order[(start + i) % 4]
@@ -291,6 +292,7 @@ class Ghost(Actor):
             self.y = 92.0
             self.state = "active"
             self.direction = getattr(self, "exit_direction", LEFT)
+            self.last_decision_tile = None
 
     def update_entering(self, speed, dt):
         step = speed * dt
@@ -302,10 +304,10 @@ class Ghost(Actor):
         self.y += step
         if self.y >= 116.0:
             self.y = 116.0
-            self.state = "house" if self.name != "blinky" else "leaving"
-            if self.name == "blinky":
-                # Blinky does not wait on a dot counter.
-                self.release()
+            # Once eyes reach the pen the ghost is restored and immediately
+            # turns around to leave again; eaten ghosts do not wait on dot counters.
+            self.state = "leaving"
+            self.release()
 
     def update_active(self, game, speed, dt):
         step_size = speed * dt
@@ -315,10 +317,11 @@ class Ghost(Actor):
         if self.state == "eyes" and self.tile in ((13, 11), (14, 11)) and abs(self.x - 112) < TILE:
             self.state = "entering"
             return
-        if self.near_center(max(step_size, 1.0)):
+        if self.tile != self.last_decision_tile and self.near_center(max(step_size, 1.0)):
             self.snap_center()
             target = self.target_tile(game)
             self.direction = self.choose_direction(game, target)
+            self.last_decision_tile = self.tile
         if self.direction == STOP:
             return
         self.x += self.direction[0] * step_size

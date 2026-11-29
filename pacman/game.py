@@ -109,6 +109,7 @@ class Game:
         self.global_counter_active = False
         self.since_last_dot = 0.0
         self.ghost_chain = 0
+        self.elroy_suspended = False
         for ghost in self.ghosts.values():
             ghost.reset()
         self.pac.reset()
@@ -119,8 +120,12 @@ class Game:
 
     def reset_after_death(self):
         self.pac.reset()
+        old_counters = {name: ghost.dot_counter for name, ghost in self.ghosts.items()}
         for ghost in self.ghosts.values():
             ghost.reset()
+        for name, count in old_counters.items():
+            self.ghosts[name].dot_counter = count
+        self.elroy_suspended = True
         # Personal counters are disabled but retain their values; the global
         # counter starts over after every lost life.
         self.global_dot_counter = 0
@@ -186,8 +191,10 @@ class Game:
     def elroy_level(self):
         # After a death, Elroy is suspended while Clyde is still inside. This
         # matches the Dossier's description of the temporary restriction.
-        if self.global_counter_active and self.ghosts["clyde"].state in {"house", "leaving"}:
-            return 0
+        if getattr(self, "elroy_suspended", False):
+            if self.ghosts["clyde"].state == "house":
+                return 0
+            self.elroy_suspended = False
         if self.dots_remaining <= self.spec["elroy2_dots"]:
             return 2
         if self.dots_remaining <= self.spec["elroy1_dots"]:
@@ -211,12 +218,16 @@ class Game:
             count = self.global_dot_counter
             for name in HOUSE_PREFERENCE:
                 ghost = self.ghosts[name]
+                if name == "clyde" and count == GLOBAL_DOT_LIMITS["clyde"] and ghost.state == "house":
+                    # At exactly 32 Clyde's presence deactivates the global
+                    # counter instead of releasing him; personal counters then
+                    # resume. If Clyde has already been forced out, this check is
+                    # missed permanently, reproducing the documented flaw.
+                    self.global_counter_active = False
+                    self.global_dot_counter = 0
+                    break
                 if ghost.state == "house" and count == GLOBAL_DOT_LIMITS[name]:
                     ghost.release(preferred_left=True)
-            clyde = self.ghosts["clyde"]
-            if count == GLOBAL_DOT_LIMITS["clyde"] and clyde.state == "house":
-                self.global_counter_active = False
-                self.global_dot_counter = 0
             return
 
         preferred = self.preferred_house_ghost()
@@ -334,6 +345,8 @@ class Game:
                 break
 
     def update_playing(self):
+        if getattr(self, "elroy_suspended", False) and self.ghosts["clyde"].state != "house":
+            self.elroy_suspended = False
         self.update_mode_clock()
         self.update_house_timer()
         self.pac.update(self.pac_speed(), DT)
