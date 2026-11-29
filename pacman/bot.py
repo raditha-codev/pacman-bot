@@ -19,10 +19,17 @@ class Bot:
         self.horizon = horizon            # ticks of look-ahead
         self.max_nodes = max_nodes        # route segments simulated per decision
         self.replan_ticks = replan_ticks
+        self.stall_ticks = 240            # no dot for this long => look elsewhere
+        self.avoid_ticks = 600
+        self.avoid_radius = 12
         self._intent = None
         self._last_tile = -1
         self._last_tick = -10 ** 9
         self._nodes = 0
+        self._budget = 0
+        self._last_dots = -1              # dots eaten when progress was last seen
+        self._progress_tick = 0
+        self._avoid: dict[int, int] = {}  # dot tile -> tick until which it is skipped
 
     # ------------------------------------------------------------------ API
     def choose(self, game: G.Game):
@@ -38,8 +45,30 @@ class Bot:
             return self._intent
         self._last_tile = pac.tile
         self._last_tick = game.ticks
+        self._track_progress(game)
         self._intent = self._plan(game)
         return self._intent
+
+    def _track_progress(self, game: G.Game) -> None:
+        """If no dot has been eaten for a while, stop aiming at the closest dot.
+
+        A dot that ghosts keep guarding would otherwise hold Pac-Man nearby
+        forever; skipping it for a few seconds sends him to another part of
+        the maze, which also drags the ghosts away from it.
+        """
+        now = game.ticks
+        if game.dots_eaten != self._last_dots or game.fright_left > 0:
+            self._last_dots = game.dots_eaten
+            self._progress_tick = now
+        elif now - self._progress_tick > self.stall_ticks:
+            self._progress_tick = now
+            src = game.pac.tile
+            dist = distances_from(src)
+            for t, v in enumerate(game.pellets):
+                if v and dist[t] <= self.avoid_radius:
+                    self._avoid[t] = now + self.avoid_ticks
+        if self._avoid:
+            self._avoid = {t: u for t, u in self._avoid.items() if u > now and game.pellets[t]}
 
     # ------------------------------------------------------------- planning
     def _plan(self, game: G.Game):
@@ -132,25 +161,19 @@ class Bot:
                 if g.state == G.OUT:
                     d = dist[g.tile]
                     if d <= 3:
-                        v -= 150.0 * (4 - d)
-        if best_none(v, sim):
-            v -= 2.0 * _nearest_dot(sim, pac.tile)
-        return v
-
-
-def best_none(v: float, sim: G.Game) -> bool:
-    return True
+                        v -= 20.0 * (4 - d)
+        return v - 4.0 * _nearest_dot(sim, pac.tile, self._avoid)
 
 
 def _ENERGIZERS_LEFT(sim: G.Game) -> int:
     return sim.pellets.count(2)
 
 
-def _nearest_dot(sim: G.Game, src: int) -> int:
+def _nearest_dot(sim: G.Game, src: int, avoid) -> int:
     """Walking distance in tiles to the closest dot (energizers only when no dots remain)."""
     pellets = sim.pellets
     want = 1 if sim.dots_left > pellets.count(2) else 2
-    if pellets[src] == want:
+    if pellets[src] == want and src not in avoid:
         return 0
     seen = {src}
     frontier = [src]
@@ -162,9 +185,9 @@ def _nearest_dot(sim: G.Game, src: int) -> int:
             for d in EXITS[t]:
                 u = NEXT[t][d]
                 if u not in seen:
-                    if pellets[u] == want:
+                    if pellets[u] == want and u not in avoid:
                         return n
                     seen.add(u)
                     nxt.append(u)
         frontier = nxt
-    return 0
+    return _nearest_dot(sim, src, ()) if avoid else 0
