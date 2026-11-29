@@ -2,6 +2,7 @@ from collections import deque
 from functools import cache
 from typing import NamedTuple
 
+from .bot_preview import collision_risk, turn_pivot
 from .constants import BASE_SPEED, TICK_RATE, TILE_SIZE, Direction, level_rules
 from .game import Phase
 from .ghosts import GhostKind, GhostStatus
@@ -82,15 +83,8 @@ class Bot:
             return None
         if view.ghost_pause:
             return None
-        x, y = view.pacman_position
-        heading = view.pacman_direction
-        horizontal = bool(heading.value[0])
-        if (y if horizontal else x) % TILE_SIZE != TILE_SIZE // 2:
-            return None
-        pivot = ((x - 1) // TILE_SIZE, y // TILE_SIZE) if horizontal else (
-            x // TILE_SIZE, (y - 1) // TILE_SIZE
-        )
-        if pivot not in _LINKS or pivot == self._anchor:
+        pivot = turn_pivot(view.pacman_position, view.pacman_direction)
+        if pivot is None or pivot not in _LINKS or pivot == self._anchor:
             return None
         self._anchor = pivot
         self._recent.append(pivot)
@@ -165,6 +159,7 @@ class Bot:
             _Path(-4.5 if heading is view.pacman_direction.opposite else 0.0, (start,), heading, heading, 0)
             for _, heading in _LINKS[start]
         ]
+        intents = tuple(heading for _, heading in _LINKS[start])
         for depth in range(1, _HORIZON + 1):
             children = []
             for path in paths:
@@ -178,7 +173,13 @@ class Bot:
                     children.append(_Path(score, (*path.tiles, tile), heading, path.intent, safe_until))
             if not children:
                 break
-            paths = sorted(children, key=lambda path: path.score, reverse=True)[:_BEAM_WIDTH]
+            paths = [
+                path for intent in intents
+                for path in sorted(
+                    (child for child in children if child.intent is intent),
+                    key=lambda child: child.score, reverse=True,
+                )[:_BEAM_WIDTH // 2]
+            ]
 
         if not paths:
             return None
@@ -192,4 +193,14 @@ class Bot:
             )
             return path.score - food_weight * distance
 
-        return max(paths, key=rank).intent
+        finalists = [
+            path for intent in intents
+            for path in sorted(
+                (path for path in paths if path.intent is intent), key=rank, reverse=True
+            )[:2]
+        ]
+        distance_from_pacman = _distances(pixel_tile(view.pacman_position))
+        return max(
+            finalists,
+            key=lambda path: rank(path) - 0.35 * collision_risk(view, path.tiles, rules, distance_from_pacman),
+        ).intent
