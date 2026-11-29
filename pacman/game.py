@@ -33,6 +33,9 @@ CLEAR_TICKS = CLEAR_FREEZE_TICKS + CLEAR_FLASH_TICKS
 FRUIT_SCORE_TICKS = 120
 
 
+_CLONE_RNG = random.Random(0)     # shared by look-ahead copies only
+
+
 class Pac:
     __slots__ = ("px", "py", "dir", "intent", "tile", "acc", "pause", "moving")
 
@@ -127,6 +130,36 @@ class Game:
         self.fruit_left = 0              # ticks the fruit remains
         self.fruit_score_left = 0        # ticks the fruit's score is shown
         b.planned = self._choose(b, NEXT[b.tile][LEFT], LEFT)
+
+    def clone(self) -> "Game":
+        """An independent copy for look-ahead (used by the bot, never by the game).
+
+        The copy does not share the real random generators: its frightened PRNG
+        is re-seeded and its fruit timer uses a throw-away generator, so a
+        planner cannot peek at numbers a player could not know.
+        """
+        c = Game.__new__(Game)
+        c.__dict__.update(self.__dict__)
+        c.pellets = bytearray(self.pellets)
+        c.events = []
+        c.rng = _CLONE_RNG
+        c.prng = (self.ticks * 7919 + 12345) & 0x7FFFFFFF
+        p, q = self.pac, Pac.__new__(Pac)
+        q.px, q.py, q.dir, q.intent, q.tile, q.acc, q.pause, q.moving = \
+            p.px, p.py, p.dir, p.intent, p.tile, p.acc, p.pause, p.moving
+        c.pac = q
+        gs = []
+        for g in self.ghosts:
+            h = Ghost.__new__(Ghost)
+            (h.id, h.px, h.py, h.dir, h.turn, h.planned, h.tile, h.state, h.frightened,
+             h.reverse, h.acc, h.dots, h.exit_right) = (
+                g.id, g.px, g.py, g.dir, g.turn, g.planned, g.tile, g.state, g.frightened,
+                g.reverse, g.acc, g.dots, g.exit_right)
+            gs.append(h)
+        c.ghosts = gs
+        if self.eaten_ghost is not None:
+            c.eaten_ghost = gs[self.eaten_ghost.id]
+        return c
 
     # --------------------------------------------------------------- queries
     @property
