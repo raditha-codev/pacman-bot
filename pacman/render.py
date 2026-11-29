@@ -9,7 +9,6 @@ import pygame
 
 from .constants import (
     DOWN,
-    FRUIT_BY_LEVEL,
     GHOST_COLORS,
     GHOST_ORDER,
     LEFT,

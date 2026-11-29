@@ -12,7 +12,7 @@ from __future__ import annotations
 import heapq
 import math
 
-from .constants import DIRECTIONS, LEFT, TILE
+from .constants import DIRECTIONS, LEFT
 from .maze import Maze
 
 

@@ -9,7 +9,6 @@ from dataclasses import dataclass
 
 from .constants import (
     DT,
-    FPS,
     GLOBAL_DOT_LIMITS,
     GHOST_ORDER,
     HOUSE_PREFERENCE,

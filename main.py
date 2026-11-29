@@ -2,8 +2,6 @@
 """Run the arcade Pac-Man recreation."""
 
 import argparse
-import os
-
 import pygame
 
 from pacman.bot import Bot
