@@ -9,6 +9,7 @@ the keyboard interface.
 
 from __future__ import annotations
 
+import heapq
 import math
 
 from .constants import DIRECTIONS, LEFT, TILE
@@ -32,48 +33,44 @@ class Bot:
             if self.maze.is_legal((x, y))
         ]
         self.distance_from = {tile: self.maze.bfs_distances(tile) for tile in self.legal_tiles}
-        self.first_step = {tile: {} for tile in self.legal_tiles}
-        for start in self.legal_tiles:
-            # Breadth-first parent pass, retained as first-step lookup for every target.
-            from collections import deque
-            parent = {start: None}
-            q = deque([start])
-            while q:
-                tile = q.popleft()
-                for d, nb in self.maze.open_neighbors(tile):
-                    if nb in parent:
-                        continue
-                    parent[nb] = (tile, d)
-                    q.append(nb)
-            for target in parent:
-                if target == start:
-                    continue
-                cur = target
-                step = parent[cur][1]
-                while parent[cur][0] != start:
-                    cur = parent[cur][0]
-                    step = parent[cur][1]
-                self.first_step[start][target] = step
+        self.neighbor_cache = {tile: self.maze.open_neighbors(tile) for tile in self.legal_tiles}
+    def _integrated_search(self, start, ghost_tiles):
+        """Dijkstra search whose edge costs include accumulated ghost danger."""
+        neighbor_cache = self.neighbor_cache
+        costs = {start: 0.0}
+        previous = {}
+        queue = [(0.0, start)]
 
-    def _danger_at(self, tile, ghost_tiles):
-        danger = 0.0
-        for ghost_tile in ghost_tiles:
-            d = self.distance_from.get(ghost_tile, {}).get(tile, 99)
-            if d <= 0:
-                danger += 1000.0
-            elif d == 1:
-                danger += 120.0
-            elif d == 2:
-                danger += 42.0
-            elif d == 3:
-                danger += 15.0
-            elif d == 4:
-                danger += 5.0
-            elif d == 5:
-                danger += 1.8
-            elif d == 6:
-                danger += 0.6
-        return danger
+        def time_adjusted_danger(tile, travel):
+            # Approximate whether a ghost can reach this tile by the time
+            # Pac-Man does. Ghosts need roughly six tile-steps at normal speed;
+            # this is conservative when they are moving away and appropriately
+            # severe when they are converging.
+            risk = 0.0
+            for ghost_tile in ghost_tiles:
+                d = self.distance_from.get(ghost_tile, {}).get(tile, 99)
+                margin = d - travel / 6.0
+                if margin <= 0:
+                    risk += 700.0
+                elif margin <= 1:
+                    risk += 70.0
+                elif margin <= 2:
+                    risk += 18.0
+                elif margin <= 3:
+                    risk += 4.0
+            return risk
+
+        while queue:
+            cost, tile = heapq.heappop(queue)
+            if cost != costs.get(tile):
+                continue
+            for d, nb in neighbor_cache.get(tile, ()):
+                nc = cost + 1.0 + time_adjusted_danger(nb, cost + 1.0)
+                if nc < costs.get(nb, math.inf):
+                    costs[nb] = nc
+                    previous[nb] = (tile, d)
+                    heapq.heappush(queue, (nc, nb))
+        return costs, previous
 
     def _first_direction(self, start, target, previous):
         if target == start or target not in previous:
@@ -100,7 +97,7 @@ class Bot:
             else:
                 active_bad.append(g)
         ghost_tiles = [g["tile"] for g in active_bad]
-        costs = self.distance_from.get(start, {})
+        costs, previous = self._integrated_search(start, ghost_tiles)
 
         values = {}
         for tile in state["pellets"]:
@@ -110,7 +107,7 @@ class Bot:
             closest = 99
             for ghost_tile in ghost_tiles:
                 closest = min(closest, self.distance_from.get(ghost_tile, {}).get(start, 99))
-            values[tile] = values.get(tile, 0.0) + (45.0 if closest <= 6 else 22.0)
+            values[tile] = values.get(tile, 0.0) + (70.0 if closest <= 6 else 22.0)
         if state["fruit"] is not None:
             tile, _name, points, timer = state["fruit"]
             values[tile] = values.get(tile, 0.0) + points / 20.0 + min(timer, 5.0)
@@ -125,14 +122,14 @@ class Bot:
             if value <= 0:
                 continue
             # Closer rewards dominate, but danger remains part of the cost.
-            score = cost + self._danger_at(tile, ghost_tiles) - value
+            score = cost - value
             if score < best_score:
                 best_score = score
                 best_tile = tile
 
         direction = None
         if best_tile is not None:
-            direction = self.first_step.get(start, {}).get(best_tile)
+            direction = self._first_direction(start, best_tile, previous)
 
         # Panic override: if a hunter is effectively adjacent, choose the legal
         # move that maximizes distance from the nearest active ghost, breaking
@@ -140,7 +137,7 @@ class Bot:
         nearest = 99
         for ghost_tile in ghost_tiles:
             nearest = min(nearest, self.distance_from.get(ghost_tile, {}).get(start, 99))
-        if nearest <= 1:
+        if nearest <= 2:
             candidates = []
             for d, nb in self.maze.open_neighbors(start):
                 gd = min((self.distance_from.get(gt, {}).get(nb, 99) for gt in ghost_tiles), default=99)

@@ -82,14 +82,14 @@ The simulation uses a fixed 1/60 second logic tick. Game randomness comes from o
 
 The bot is a reactive planner rather than a replayed human pattern:
 
-1. Precompute all-pairs shortest tile distances and first-step directions for the static maze.
+1. Precompute all-pairs shortest tile distances and static neighbor lists for the maze.
 2. Every tick, inspect only visible state: actor tiles/directions, ghost mode and frightened timer, remaining pellets/power pellets, fruit, score/lives/state.
-3. Assign value to pellets, power pellets, fruit, and frightened ghosts.
-4. Add large distance-based danger costs for active non-frightened ghosts, with especially severe costs at distances zero through three.
-5. Pick the best value-versus-risk target tile and emit the first direction on the precomputed shortest path.
-6. If a ghost is adjacent, use a panic override that picks the neighboring corridor maximizing ghost distance.
+3. Run a small Dijkstra search whose edge costs include time-adjusted interception risk: a tile is dangerous when a hunter ghost could reach it by the time Pac-Man does.
+4. Assign value to pellets, power pellets (especially when threats are close), fruit, and frightened ghosts.
+5. Pick the best value-versus-risk target tile and emit the first direction on the risk-aware path.
+6. If a ghost is within two tiles, use a panic override that picks the neighboring corridor maximizing ghost distance.
 
-This is intentionally simple, fast, and deterministic. It handles the bot constraint cleanly because it never mutates game state and only emits direction intents. Its weakness is that static tile distances are only an approximation of moving ghost trajectories, so it can be cornered when two ghosts approach from different sides.
+This is intentionally simple, fast, and deterministic. It handles the bot constraint cleanly because it never mutates game state and only emits direction intents. Its weakness is that interception risk is still approximate rather than a full forward simulation of ghost decisions, so it can be cornered when two ghosts approach from different sides.
 
 ## Fidelity checklist
 

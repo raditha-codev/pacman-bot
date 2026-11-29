@@ -229,8 +229,8 @@ class Renderer:
 
     def draw_hud(self):
         self.text(f"SCORE {self.game.score:06d}", 4, 4, WHITE)
-        self.text(f"HIGH {self.game.high_score:06d}", 82, 4, WHITE)
-        self.text(f"LEVEL {self.game.level}", 176, 4, WHITE)
+        self.text(f"HIGH {self.game.high_score:06d}", 104, 4, WHITE)
+        self.text(f"LV {self.game.level}", 194, 4, WHITE)
         for i in range(max(0, self.game.lives - 1)):
             x = 10 + i * 14
             pygame.draw.circle(self.canvas, YELLOW, (x, SCREEN_H - 10), 5)
