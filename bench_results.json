@@ -1,0 +1,234 @@
+{
+  "summary": {
+    "games": 20,
+    "seed_start": 1,
+    "mean_score": 21521,
+    "median_score": 20970.0,
+    "best_score": 39400,
+    "mean_levels_cleared": 2.2,
+    "deaths_per_level": 1.203,
+    "games_reaching_level_2": 18
+  },
+  "games": [
+    {
+      "seed": 1,
+      "score": 17780,
+      "level": 3,
+      "levels_cleared": 2,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 20779,
+      "game_over": true,
+      "wall_seconds": 3.8
+    },
+    {
+      "seed": 2,
+      "score": 39400,
+      "level": 6,
+      "levels_cleared": 5,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 28166,
+      "game_over": true,
+      "wall_seconds": 5.3
+    },
+    {
+      "seed": 3,
+      "score": 9770,
+      "level": 1,
+      "levels_cleared": 0,
+      "deaths": 3,
+      "lives_left": 0,
+      "frames": 7098,
+      "game_over": true,
+      "wall_seconds": 1.5
+    },
+    {
+      "seed": 4,
+      "score": 27600,
+      "level": 5,
+      "levels_cleared": 4,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 25364,
+      "game_over": true,
+      "wall_seconds": 4.7
+    },
+    {
+      "seed": 5,
+      "score": 17670,
+      "level": 2,
+      "levels_cleared": 1,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 15030,
+      "game_over": true,
+      "wall_seconds": 2.5
+    },
+    {
+      "seed": 6,
+      "score": 24410,
+      "level": 3,
+      "levels_cleared": 2,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 15917,
+      "game_over": true,
+      "wall_seconds": 2.5
+    },
+    {
+      "seed": 7,
+      "score": 19150,
+      "level": 3,
+      "levels_cleared": 2,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 17693,
+      "game_over": true,
+      "wall_seconds": 3.5
+    },
+    {
+      "seed": 8,
+      "score": 6680,
+      "level": 1,
+      "levels_cleared": 0,
+      "deaths": 3,
+      "lives_left": 0,
+      "frames": 7140,
+      "game_over": true,
+      "wall_seconds": 1.2
+    },
+    {
+      "seed": 9,
+      "score": 26950,
+      "level": 4,
+      "levels_cleared": 3,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 22943,
+      "game_over": true,
+      "wall_seconds": 4.1
+    },
+    {
+      "seed": 10,
+      "score": 12750,
+      "level": 2,
+      "levels_cleared": 1,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 15250,
+      "game_over": true,
+      "wall_seconds": 3.0
+    },
+    {
+      "seed": 11,
+      "score": 25620,
+      "level": 4,
+      "levels_cleared": 3,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 22532,
+      "game_over": true,
+      "wall_seconds": 4.0
+    },
+    {
+      "seed": 12,
+      "score": 19120,
+      "level": 2,
+      "levels_cleared": 1,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 11085,
+      "game_over": true,
+      "wall_seconds": 1.6
+    },
+    {
+      "seed": 13,
+      "score": 8080,
+      "level": 2,
+      "levels_cleared": 1,
+      "deaths": 3,
+      "lives_left": 0,
+      "frames": 9303,
+      "game_over": true,
+      "wall_seconds": 1.4
+    },
+    {
+      "seed": 14,
+      "score": 22790,
+      "level": 3,
+      "levels_cleared": 2,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 16797,
+      "game_over": true,
+      "wall_seconds": 2.8
+    },
+    {
+      "seed": 15,
+      "score": 18180,
+      "level": 3,
+      "levels_cleared": 2,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 16854,
+      "game_over": true,
+      "wall_seconds": 2.8
+    },
+    {
+      "seed": 16,
+      "score": 29690,
+      "level": 5,
+      "levels_cleared": 4,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 24206,
+      "game_over": true,
+      "wall_seconds": 4.4
+    },
+    {
+      "seed": 17,
+      "score": 32520,
+      "level": 4,
+      "levels_cleared": 3,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 22528,
+      "game_over": true,
+      "wall_seconds": 3.7
+    },
+    {
+      "seed": 18,
+      "score": 31110,
+      "level": 4,
+      "levels_cleared": 3,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 21790,
+      "game_over": true,
+      "wall_seconds": 3.7
+    },
+    {
+      "seed": 19,
+      "score": 18130,
+      "level": 3,
+      "levels_cleared": 2,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 16610,
+      "game_over": true,
+      "wall_seconds": 2.7
+    },
+    {
+      "seed": 20,
+      "score": 23020,
+      "level": 4,
+      "levels_cleared": 3,
+      "deaths": 4,
+      "lives_left": 0,
+      "frames": 20887,
+      "game_over": true,
+      "wall_seconds": 3.4
+    }
+  ]
+}
